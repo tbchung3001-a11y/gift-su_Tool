@@ -138,6 +138,9 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
+        <button type="button" onclick="openGoogleSheetModal()" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs transition">
+          <span>📊 Google Sheet</span>
+        </button>
         <button type="button" id="btn-manager-toggle" onclick="handleManagerToggleClick()" class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-extrabold flex items-center gap-1.5 transition">
           <span>🔒 Mở khóa Quản lý</span>
         </button>
@@ -258,19 +261,31 @@
       </div>
 
       <!-- Thanh công cụ xuất báo cáo & Google Sheets -->
-      <div class="bg-white rounded-3xl border border-slate-200 p-4 flex flex-wrap items-center gap-2.5">
-        <button type="button" onclick="openGoogleSheetModal()" class="px-4 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-extrabold flex items-center gap-2 transition">
-          <span>⚡</span>
-          <span>Đẩy Google Sheet Kèm Ảnh</span>
-        </button>
-        <button type="button" onclick="exportExcelReport()" class="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold flex items-center gap-2 transition">
-          <span>📥</span>
-          <span>Xuất Excel Báo Cáo (.xlsx)</span>
-        </button>
-        <button type="button" onclick="copyZaloSummary()" class="px-4 py-2.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-extrabold flex items-center gap-2 transition">
-          <span>📋</span>
-          <span>Copy Báo Cáo Zalo</span>
-        </button>
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <button type="button" onclick="exportHtmlReportWithPhotos()" class="p-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-left transition shadow-xs">
+            <div class="text-xs sm:text-sm font-black">🖼️ Xuất File Kèm Ảnh Trực Tiếp</div>
+            <div class="text-[11px] text-emerald-100 mt-0.5 leading-snug">Tải bảng báo cáo có hình ảnh nằm sẵn trong từng dòng mặt hàng</div>
+          </button>
+          <button type="button" onclick="copyTableForGoogleSheets()" class="p-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-left transition shadow-xs">
+            <div class="text-xs sm:text-sm font-black">📋 Copy Bảng dán Google Sheets</div>
+            <div class="text-[11px] text-blue-100 mt-0.5 leading-snug">Copy toàn bộ dữ liệu ca để bấm Ctrl+V thẳng vào Google Sheet</div>
+          </button>
+          <button type="button" onclick="openGoogleSheetModal()" class="p-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-left transition shadow-xs">
+            <div class="text-xs sm:text-sm font-black">⚡ Đẩy Google Sheet Kèm Ảnh</div>
+            <div class="text-[11px] text-slate-300 mt-0.5 leading-snug">Tự động lưu ảnh lên Drive theo ngày &amp; chèn ảnh vào Google Sheet</div>
+          </button>
+          <button type="button" onclick="exportExcelReport()" class="p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 text-slate-900 border border-slate-200 text-left transition">
+            <div class="text-xs sm:text-sm font-black">📥 Xuất Excel Báo Cáo (.xlsx)</div>
+            <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Tải file Excel tổng hợp kết quả kiểm đếm &amp; nhân viên check</div>
+          </button>
+        </div>
+        <div class="flex justify-end">
+          <button type="button" onclick="copyZaloSummary()" class="px-4 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-extrabold flex items-center gap-1.5 transition">
+            <span>💬</span>
+            <span>Copy Báo Cáo Zalo</span>
+          </button>
+        </div>
       </div>
 
       <!-- Bộ lọc ảnh theo Ngày & Cửa hàng riêng -->
@@ -296,38 +311,38 @@
 
     <!-- ==================== TAB 3: NẠP EXCEL (QUẢN LÝ) ==================== -->
     <section id="tab-import" class="hidden p-3.5 sm:p-6 max-w-5xl w-full mx-auto space-y-4 animate-fade-in">
+      <!-- Bước 1: Xuất dữ liệu & Đẩy Google Sheet trước khi nạp ca mới -->
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 text-[11px] font-black">Bước 1 · Xuất / Lưu Ca Hiện Tại</span>
+            <h3 class="text-sm font-black text-slate-900 mt-1">Đẩy Google Sheets &amp; Xuất Báo Cáo Kèm Ảnh</h3>
+          </div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <button type="button" onclick="exportHtmlReportWithPhotos()" class="p-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-left transition shadow-xs">
+            <div class="text-xs sm:text-sm font-black">🖼️ Xuất File Kèm Ảnh Trực Tiếp</div>
+            <div class="text-[11px] text-emerald-100 mt-0.5 leading-snug">Tải bảng báo cáo có hình ảnh nằm sẵn trong từng dòng mặt hàng</div>
+          </button>
+          <button type="button" onclick="copyTableForGoogleSheets()" class="p-3.5 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-left transition shadow-xs">
+            <div class="text-xs sm:text-sm font-black">📋 Copy Bảng dán Google Sheets</div>
+            <div class="text-[11px] text-blue-100 mt-0.5 leading-snug">Copy toàn bộ dữ liệu ca để bấm Ctrl+V thẳng vào Google Sheet</div>
+          </button>
+          <button type="button" onclick="openGoogleSheetModal()" class="p-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-left transition shadow-xs">
+            <div class="text-xs sm:text-sm font-black">⚡ Đẩy Google Sheet Kèm Ảnh</div>
+            <div class="text-[11px] text-slate-300 mt-0.5 leading-snug">Tự động lưu ảnh lên Drive theo ngày &amp; chèn ảnh vào Google Sheet</div>
+          </button>
+          <button type="button" onclick="exportExcelReport()" class="p-3.5 rounded-2xl bg-slate-50 hover:bg-slate-100 text-slate-900 border border-slate-200 text-left transition">
+            <div class="text-xs sm:text-sm font-black">📥 Xuất Excel Báo Cáo (.xlsx)</div>
+            <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Tải file Excel tổng hợp kết quả kiểm đếm &amp; nhân viên check</div>
+          </button>
+        </div>
+      </div>
+
       <div class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-black">Nạp Đơn Ngày Mới</span>
-            <h2 class="text-base sm:text-lg font-black text-slate-900 mt-1">Nạp file Excel Kế hoạch GS25 Order (Mọi định dạng WMS)</h2>
-            <p class="text-xs text-slate-500">Tự động tách riêng từng mặt hàng (Gift, Túi rác, Uniform...) và cho phép tích chọn loại đơn muốn nạp.</p>
-          </div>
-          <div class="flex items-center gap-2">
-            <input type="date" id="import-shift-date" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-extrabold text-slate-800" />
-            <button type="button" onclick="openPasteExcelModal()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold">
-              📋 Dán từ Excel (Ctrl+V)
-            </button>
-          </div>
-        </div>
-
-        <!-- Khu vực kéo thả file Excel -->
-        <div id="excel-dropzone" onclick="document.getElementById('excel-file-input').click()" class="border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/40 rounded-3xl p-8 text-center cursor-pointer transition">
-          <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelFileUpload(event)" />
-          <div class="text-3xl mb-2">📂</div>
-          <div class="text-sm font-black text-slate-900">Bấm chọn hoặc kéo thả file Excel (.xlsx, .xls, .csv) vào đây</div>
-          <div class="text-xs text-slate-500 mt-1">Hỗ trợ mọi file xuất từ SDS-GS25 WMS, tự nhận diện cột Store ID, Tên CH, Mặt hàng, DO, Trip</div>
-        </div>
-
-        <!-- Khung xem trước & Tích chọn loại đơn -->
-        <div id="excel-preview-panel" class="hidden bg-emerald-50/70 border border-emerald-200 rounded-3xl p-4 sm:p-5 space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div id="excel-preview-title" class="text-sm font-black text-slate-900">File đã đọc: 0 mục</div>
-            <div class="flex items-center gap-2">
-              <button type="button" onclick="openColumnMapperModal()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-extrabold text-slate-700 hover:bg-slate-50">
-                ⚙️ Chọn lại cột
-              </button>
-              <button type="button" onclick="closeExcelPreview()" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-xs font-extrabold text-slate-600 hover:bg-slate-50">
+            <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-black">Bước 2 · Nạp Đơn Ngày Mới</span>
                 Đóng xem trước
               </button>
             </div>
@@ -2554,6 +2569,77 @@ service cloud.firestore {
       XLSX.utils.book_append_sheet(wb, ws, 'BaoCao_GS25');
       XLSX.writeFile(wb, `BaoCao_GS25_${currentShift.shiftDate || getTodayStrVN()}.xlsx`);
       showToast('Đã tải file Excel báo cáo!', 'success');
+    };
+
+    window.copyTableForGoogleSheets = function() {
+      if (currentShift.tasks.length === 0) {
+        showToast('Chưa có dữ liệu trong ca để copy sang Google Sheets!', 'warning');
+        return;
+      }
+      const headers = ['Ngày Ca', 'Mã CH', 'Tên Cửa Hàng', 'Mặt Hàng', 'Trip', 'Danh Sách DO', 'Số Lượng', 'Trạng Thái', 'Nhân Viên', 'Thời Gian Xong', 'Ảnh Check', 'Ghi Chú'];
+      const cleanCell = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+      const lines = [headers.join('\t')];
+      currentShift.tasks.forEach((t) => {
+        lines.push([
+          currentShift.shiftDate || getTodayStrVN(),
+          t.storeId,
+          t.storeName,
+          t.typeOrder,
+          t.trip,
+          t.dos.map((d) => d.doNo).join(', '),
+          t.totalQty,
+          t.done ? 'Hoàn tất' : 'Chưa xong',
+          t.doneBy || '',
+          t.doneAt || '',
+          (t.photoId && photosMap[t.photoId]) ? 'Có ảnh' : 'Không',
+          t.note || ''
+        ].map(cleanCell).join('\t'));
+      });
+      if (copyTextFallback(lines.join('\n'))) {
+        showToast(`Đã copy ${currentShift.tasks.length} dòng! Mở Google Sheets và bấm Ctrl+V.`, 'success');
+      } else {
+        showToast('Không thể copy tự động!', 'error');
+      }
+    };
+
+    window.exportHtmlReportWithPhotos = function() {
+      if (currentShift.tasks.length === 0) {
+        showToast('Chưa có dữ liệu để xuất báo cáo kèm ảnh!', 'warning');
+        return;
+      }
+      const rowsHtml = currentShift.tasks.map((t, i) => {
+        const photo = (t.photoId && photosMap[t.photoId]) ? photosMap[t.photoId].dataUrl : '';
+        return `
+          <tr>
+            <td style="text-align:center;">${i + 1}</td>
+            <td><b>${escapeHtml(t.storeId)}</b></td>
+            <td>${escapeHtml(t.storeName)}</td>
+            <td>${escapeHtml(t.typeOrder)}</td>
+            <td>${escapeHtml(t.trip)}</td>
+            <td>${escapeHtml(t.dos.map((d) => d.doNo).join(', '))}</td>
+            <td style="text-align:center;">${t.totalQty}</td>
+            <td style="color:${t.done ? '#059669' : '#d97706'};font-weight:bold;">${t.done ? 'Hoàn tất' : 'Chưa xong'}</td>
+            <td>${escapeHtml(t.doneBy || '')}</td>
+            <td>${escapeHtml(t.doneAt || '')}</td>
+            <td>${escapeHtml(t.note || '')}</td>
+            <td style="text-align:center;">${photo ? `<img src="${photo}" style="max-width:180px;max-height:120px;border-radius:6px;" />` : '—'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      const htmlReport = `<!DOCTYPE html><html lang="vi"><head><meta charset="UTF-8"><title>Báo Cáo GS25 Kèm Ảnh - ${escapeHtml(currentShift.shiftDate)}</title>
+        <style>body{font-family:Arial,sans-serif;padding:20px;color:#0f172a}h2{margin:0 0 8px}table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:6px 8px;vertical-align:middle}th{background:#0f172a;color:#fff}</style>
+        </head><body><h2>BÁO CÁO SOẠN HÀNG GS25 KÈM ẢNH · NGÀY ${escapeHtml(currentShift.shiftDate)}</h2>
+        <p>Nguồn file: ${escapeHtml(currentShift.sourceFile)} | Tổng mục: ${currentShift.tasks.length}</p>
+        <table><thead><tr><th>STT</th><th>Mã CH</th><th>Tên Cửa Hàng</th><th>Mặt Hàng</th><th>Trip</th><th>Mã DO</th><th>SL</th><th>Trạng Thái</th><th>Nhân Viên</th><th>Thời Gian</th><th>Ghi Chú</th><th>Ảnh Check</th></tr></thead>
+        <tbody>${rowsHtml}</tbody></table></body></html>`;
+
+      const blob = new Blob([htmlReport], { type: 'text/html;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `BaoCao_KemAnh_GS25_${currentShift.shiftDate || getTodayStrVN()}.html`;
+      a.click();
+      showToast('Đã tải file báo cáo kèm ảnh trực tiếp!', 'success');
     };
 
     window.copyZaloSummary = function() {
