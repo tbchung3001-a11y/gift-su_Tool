@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>WH TOOL · GS25 ORDER & GIFT / STORE USE</title>
+  <title>WH TOOL · GS25 ORDER &amp; GIFT / STORE USE</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -690,8 +690,6 @@ service cloud.firestore {
 
     // =========================================================================
     // CẤU HÌNH FIREBASE GẮN SẴN CHO MỌI PDA & ĐIỆN THOẠI (kho-gift-wh)
-    // Khi bạn dán firebaseConfig trong tab Cài đặt và bấm "Tải file index.html
-    // đã gắn sẵn Firebase", khối dưới đây sẽ tự động được điền sẵn vĩnh viễn!
     // =========================================================================
     const EMBEDDED_FIREBASE_CONFIG = {
       apiKey: "PASTE_YOUR_API_KEY_HERE",
@@ -724,6 +722,14 @@ service cloud.firestore {
       const dd = String(now.getDate()).padStart(2, '0');
       const mm = String(now.getMonth() + 1).padStart(2, '0');
       return `${now.getFullYear()}-${mm}-${dd}`;
+    }
+
+    function getNowTimeStrVN() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mi = String(now.getMinutes()).padStart(2, '0');
+      const ss = String(now.getSeconds()).padStart(2, '0');
+      return `${hh}:${mi}:${ss}`;
     }
 
     let currentShift = {
@@ -763,7 +769,9 @@ service cloud.firestore {
       const box = document.getElementById('toast-container');
       if (!box) return;
       const el = document.createElement('div');
-      const bg = type === 'error' ? 'bg-rose-600 text-white' : (type === 'warning' ? 'bg-amber-600 text-white' : 'bg-slate-900 text-white');
+      const bg = type === 'error'
+        ? 'bg-rose-600 text-white'
+        : (type === 'warning' ? 'bg-amber-600 text-white' : 'bg-slate-900 text-white');
       el.className = `${bg} px-4 py-3 rounded-2xl shadow-xl text-xs font-extrabold pointer-events-auto animate-fade-in`;
       el.textContent = msg;
       box.appendChild(el);
@@ -774,7 +782,17 @@ service cloud.firestore {
       }, 3200);
     };
 
-    // ==================== KHỞI TẠO FIREBASE ====================
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // ==================== KHỞI TẠO FIREBASE & TỰ KHÔI PHỤC CẤU HÌNH ====================
     function extractFirebaseConfigFromText(rawText) {
       if (!rawText) return null;
       const pick = (key) => {
@@ -810,38 +828,28 @@ service cloud.firestore {
       try {
         const repoOwner = 'tbchung3001-a11y';
         const repoName = 'gift-su_Tool';
-        const res = await fetch(`https://api.github.com/repos/${repoOwner}/${repoName}/commits?per_page=15`, { cache: 'no-store' });
+        const res = await fetch(`https://api.github.com/repos/${repoOwner}/${repoName}/commits?per_page=50`, { cache: 'no-store' });
         if (!res.ok) return null;
         const commits = await res.json();
         if (!Array.isArray(commits)) return null;
 
-        for (const c of commits) {
-          if (!c || !c.sha) continue;
-          const rawRes = await fetch(`https://raw.githubusercontent.com/${repoOwner}/${repoName}/${c.sha}/index.html`, { cache: 'no-store' });
-          if (!rawRes.ok) continue;
-          const htmlText = await rawRes.text();
-          const found = extractFirebaseConfigFromText(htmlText);
-          if (found) return found;
+        for (let i = 0; i < Math.min(commits.length, 25); i++) {
+          const sha = commits[i] && commits[i].sha;
+          if (!sha) continue;
+          const rawUrl = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/${sha}/index.html`;
+          const fileRes = await fetch(rawUrl, { cache: 'no-store' });
+          if (!fileRes.ok) continue;
+          const text = await fileRes.text();
+          const found = extractFirebaseConfigFromText(text);
+          if (found) {
+            try {
+              localStorage.setItem('wh_gs25_fb_config', JSON.stringify(found));
+            } catch (e) {}
+            return found;
+          }
         }
       } catch (e) {
-        console.warn('Không thể tự lấy cấu hình từ GitHub:', e);
-      }
-      return null;
-    }
-
-    function getValidFirebaseConfig() {
-      if (customFirebaseConfig && customFirebaseConfig.apiKey && customFirebaseConfig.apiKey.startsWith('AIza')) {
-        return customFirebaseConfig;
-      }
-      if (EMBEDDED_FIREBASE_CONFIG && EMBEDDED_FIREBASE_CONFIG.apiKey && EMBEDDED_FIREBASE_CONFIG.apiKey.startsWith('AIza')) {
-        return EMBEDDED_FIREBASE_CONFIG;
-      }
-      const hashCfg = getUrlHashFirebaseConfig();
-      if (hashCfg) return hashCfg;
-
-      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-        const parsed = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
-        if (parsed && parsed.apiKey) return parsed;
+        console.warn('Không thể tự tìm config từ GitHub:', e);
       }
       return null;
     }
@@ -855,45 +863,80 @@ service cloud.firestore {
       const banner = document.getElementById('work-local-banner');
 
       if (label) label.textContent = text;
-      if (mob) {
-        mob.textContent = isCloudOnline ? '● Trực tuyến' : (state === 'connecting' ? '● Đang nối...' : '● Cục bộ');
-        mob.className = isCloudOnline
-          ? 'px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0'
-          : 'px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-800 text-amber-300 border border-slate-700 shrink-0';
-      }
-      if (banner) banner.classList.toggle('hidden', isCloudOnline || state === 'connecting');
-
-      if (pill && dot) {
-        if (isCloudOnline) {
-          pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200';
-          dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
-        } else {
-          pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200';
-          dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+      if (state === 'online') {
+        if (pill) pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200';
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        if (mob) {
+          mob.textContent = '● Trực tuyến';
+          mob.className = 'px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-950 text-emerald-300 border border-emerald-700 shrink-0';
         }
+        if (banner) banner.classList.add('hidden');
+      } else {
+        if (pill) pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200';
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        if (mob) {
+          mob.textContent = '● Cục bộ';
+          mob.className = 'px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-800 text-amber-300 border border-slate-700 shrink-0';
+        }
+        if (banner) banner.classList.remove('hidden');
       }
     }
 
-    async function tryInitFirebase() {
-      updateCloudIndicator('connecting', 'Đang kết nối kho-gift-wh...');
-      let cfg = getValidFirebaseConfig();
+    async function initCloudConnection() {
+      let cfg = null;
+
+      // 1. Môi trường Canvas / Web cung cấp sẵn __firebase_config
+      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+        try {
+          cfg = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+        } catch (e) {}
+      }
+
+      // 2. Link chia sẻ nhanh cho PDA (#cfg=...)
       if (!cfg) {
+        cfg = getUrlHashFirebaseConfig();
+        if (cfg) {
+          try {
+            localStorage.setItem('wh_gs25_fb_config', JSON.stringify(cfg));
+          } catch (e) {}
+        }
+      }
+
+      // 3. Cấu hình đã lưu trên trình duyệt
+      if (!cfg) {
+        try {
+          const savedStr = localStorage.getItem('wh_gs25_fb_config');
+          if (savedStr) cfg = extractFirebaseConfigFromText(savedStr);
+        } catch (e) {}
+      }
+
+      // 4. Cấu hình gắn cứng trong file
+      if (!cfg && EMBEDDED_FIREBASE_CONFIG.apiKey && EMBEDDED_FIREBASE_CONFIG.apiKey.startsWith('AIza')) {
+        cfg = EMBEDDED_FIREBASE_CONFIG;
+      }
+
+      // 5. Tự động khôi phục từ lịch sử GitHub cũ của bạn
+      if (!cfg) {
+        updateCloudIndicator('local', 'Đang tìm kết nối kho-gift-wh...');
         cfg = await recoverConfigFromPublicGitHub();
       }
-      if (!cfg) {
+
+      if (!cfg || !cfg.apiKey || !cfg.apiKey.startsWith('AIza')) {
         updateCloudIndicator('local', 'Chế độ cục bộ · Sẵn sàng');
+        loadLocalFallbackState();
         return;
       }
-      try {
-        customFirebaseConfig = cfg;
-        const cfgBox = document.getElementById('setting-fb-config');
-        if (cfgBox && !cfgBox.value.trim()) cfgBox.value = JSON.stringify(cfg);
 
-        if (!fbApp) {
-          fbApp = initializeApp(cfg);
-          fbAuth = getAuth(fbApp);
-          fbDb = getFirestore(fbApp);
-        }
+      customFirebaseConfig = cfg;
+      const cfgTextarea = document.getElementById('setting-fb-config');
+      if (cfgTextarea && !cfgTextarea.value.trim()) {
+        cfgTextarea.value = JSON.stringify(cfg, null, 2);
+      }
+
+      try {
+        fbApp = initializeApp(cfg);
+        fbAuth = getAuth(fbApp);
+        fbDb = getFirestore(fbApp);
 
         if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
           await signInWithCustomToken(fbAuth, __initial_auth_token);
@@ -901,162 +944,219 @@ service cloud.firestore {
           await signInAnonymously(fbAuth);
         }
         fbUser = fbAuth.currentUser;
-        if (!fbUser) throw new Error('Không xác thực được Firebase');
-
-        updateCloudIndicator('online', `Trực tuyến · ${cfg.projectId || 'kho-gift-wh'}`);
-        startCloudListeners();
+        updateCloudIndicator('online', `Trực tuyến · ${cfg.projectId || APP_ID}`);
+        subscribeFirestoreCollections();
       } catch (err) {
         console.error('Lỗi kết nối Firebase:', err);
-        updateCloudIndicator('local', 'Lỗi kết nối Firebase · Đang chạy cục bộ');
+        updateCloudIndicator('local', 'Lỗi kết nối · Chạy cục bộ');
+        loadLocalFallbackState();
       }
     }
 
-    function startCloudListeners() {
+    function normalizeShiftPayload(raw) {
+      if (!raw || typeof raw !== 'object') {
+        return { shiftDate: getTodayStrVN(), sourceFile: 'Chưa nạp file', tasks: [] };
+      }
+      const shiftDate = raw.shiftDate || getTodayStrVN();
+      const sourceFile = raw.sourceFile || 'Dữ liệu đồng bộ';
+
+      // Đã là định dạng tách từng mặt hàng (tasks)
+      if (Array.isArray(raw.tasks)) {
+        return {
+          shiftDate,
+          sourceFile,
+          tasks: raw.tasks.map((t, idx) => ({
+            taskKey: t.taskKey || `${t.storeId || 'CH'}_${t.typeOrder || 'ITEM'}_${idx}`,
+            storeId: String(t.storeId || '').trim(),
+            storeName: String(t.storeName || t.storeId || '').trim(),
+            typeOrder: String(t.typeOrder || 'Gift').trim(),
+            trip: String(t.trip || '').trim(),
+            isD0: Boolean(t.isD0),
+            totalQty: Number(t.totalQty) || 0,
+            dos: Array.isArray(t.dos) ? t.dos : [],
+            done: Boolean(t.done),
+            doneBy: String(t.doneBy || ''),
+            doneAt: String(t.doneAt || ''),
+            note: String(t.note || ''),
+            photoId: String(t.photoId || '')
+          }))
+        };
+      }
+
+      // Chuyển đổi tương thích ngược từ định dạng gộp cũ (stores)
+      if (Array.isArray(raw.stores)) {
+        const tasks = [];
+        raw.stores.forEach((s, idx) => {
+          const sId = String(s.storeId || s.id || `CH${idx + 1}`).trim();
+          const sName = String(s.storeName || s.name || sId).trim();
+          const typeOrder = String(s.typeOrder || 'Gift & Store Use').trim();
+          tasks.push({
+            taskKey: `${sId}__${typeOrder}`,
+            storeId: sId,
+            storeName: sName,
+            typeOrder,
+            trip: String(s.trip || ''),
+            isD0: Boolean(s.isD0),
+            totalQty: Number(s.totalQty) || 0,
+            dos: Array.isArray(s.dos) ? s.dos : [],
+            done: Boolean(s.done || s.status === 'completed'),
+            doneBy: String(s.doneBy || s.worker || ''),
+            doneAt: String(s.doneAt || ''),
+            note: String(s.note || ''),
+            photoId: String(s.photoId || '')
+          });
+        });
+        return { shiftDate, sourceFile, tasks };
+      }
+
+      return { shiftDate, sourceFile, tasks: [] };
+    }
+
+    function subscribeFirestoreCollections() {
       if (!fbDb || !fbUser) return;
 
-      // 1. Lắng nghe trạng thái ca hiện tại
-      const shiftRef = doc(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_state', 'current_shift');
-      onSnapshot(shiftRef, (snap) => {
+      // 1. Trạng thái ca hiện tại
+      const stateRef = doc(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_state', 'current_shift');
+      onSnapshot(stateRef, (snap) => {
         if (snap.exists()) {
-          const data = snap.data();
-          currentShift = normalizeShiftPayload(data);
-          refreshAllUI();
+          const d = snap.data();
+          let parsed = null;
+          if (d.payloadJson) {
+            try { parsed = JSON.parse(d.payloadJson); } catch (e) {}
+          } else {
+            parsed = d;
+          }
+          currentShift = normalizeShiftPayload(parsed);
+          saveLocalFallbackState();
+          refreshAllViews();
         }
-      }, (err) => console.error('Lỗi đọc current_shift:', err));
+      }, (err) => console.error('Lỗi đọc wh_state:', err));
 
-      // 2. Lắng nghe kho ảnh check
+      // 2. Thư viện ảnh check
       const photosCol = collection(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_photos');
       onSnapshot(photosCol, (snap) => {
         const nextMap = {};
-        snap.forEach((d) => {
-          nextMap[d.id] = { id: d.id, ...d.data() };
+        snap.forEach((docSnap) => {
+          const item = docSnap.data();
+          nextMap[docSnap.id] = { id: docSnap.id, ...item };
         });
         photosMap = nextMap;
-        refreshAllUI();
+        refreshAllViews();
       }, (err) => console.error('Lỗi đọc wh_photos:', err));
 
-      // 3. Lắng nghe danh sách sao lưu
+      // 3. Danh sách sao lưu
       const backupsCol = collection(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_backups');
       onSnapshot(backupsCol, (snap) => {
-        const list = [];
-        snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-        list.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-        backupsList = list;
+        const arr = [];
+        snap.forEach((docSnap) => {
+          arr.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        arr.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        backupsList = arr;
         renderBackupsAndLogs();
       }, (err) => console.error('Lỗi đọc wh_backups:', err));
 
-      // 4. Lắng nghe nhật ký thao tác
+      // 4. Nhật ký thao tác
       const logsCol = collection(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_logs');
       onSnapshot(logsCol, (snap) => {
-        const list = [];
-        snap.forEach((d) => list.push({ id: d.id, ...d.data() }));
-        list.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
-        logsList = list.slice(0, 60);
+        const arr = [];
+        snap.forEach((docSnap) => {
+          arr.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        arr.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        logsList = arr.slice(0, 60);
         renderBackupsAndLogs();
       }, (err) => console.error('Lỗi đọc wh_logs:', err));
     }
 
-    function normalizeShiftPayload(data) {
-      if (!data) return currentShift;
-      if (Array.isArray(data.tasks)) {
-        return {
-          shiftDate: data.shiftDate || getTodayStrVN(),
-          sourceFile: data.sourceFile || 'Dữ liệu trực tuyến',
-          tasks: data.tasks
-        };
-      }
-      // Tương thích ngược nếu bản sao lưu cũ lưu dạng stores
-      if (Array.isArray(data.stores)) {
-        const tasks = [];
-        data.stores.forEach((st) => {
-          const sid = st.storeId || st.id || 'UNKNOWN';
-          const sname = st.storeName || st.name || sid;
-          tasks.push({
-            taskKey: `${sid}__GIFT`,
-            storeId: sid,
-            storeName: sname,
-            typeOrder: st.typeOrder || 'Gift',
-            trip: st.trip || '',
-            isD0: !!st.isD0,
-            totalQty: Number(st.totalQty || 0),
-            dos: Array.isArray(st.dos) ? st.dos : [],
-            done: !!st.done || st.status === 'completed',
-            doneBy: st.doneBy || st.worker || '',
-            doneAt: st.doneAt || '',
-            note: st.note || '',
-            photoId: st.photoId || ''
-          });
-        });
-        return {
-          shiftDate: data.shiftDate || getTodayStrVN(),
-          sourceFile: data.sourceFile || 'Bản khôi phục',
-          tasks
-        };
-      }
-      return currentShift;
+    function loadLocalFallbackState() {
+      try {
+        const raw = localStorage.getItem('wh_gs25_local_shift');
+        if (raw) {
+          currentShift = normalizeShiftPayload(JSON.parse(raw));
+        }
+        const rawPhotos = localStorage.getItem('wh_gs25_local_photos');
+        if (rawPhotos) {
+          photosMap = JSON.parse(rawPhotos) || {};
+        }
+      } catch (e) {}
+      refreshAllViews();
     }
 
-    async function persistShiftToCloud() {
-      if (!fbDb || !fbUser) return;
+    function saveLocalFallbackState() {
       try {
-        const shiftRef = doc(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_state', 'current_shift');
-        await setDoc(shiftRef, {
+        localStorage.setItem('wh_gs25_local_shift', JSON.stringify(currentShift));
+        localStorage.setItem('wh_gs25_local_photos', JSON.stringify(photosMap));
+      } catch (e) {}
+    }
+
+    async function persistCurrentShift() {
+      saveLocalFallbackState();
+      if (!isCloudOnline || !fbDb || !fbUser) return;
+      try {
+        const stateRef = doc(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_state', 'current_shift');
+        await setDoc(stateRef, {
           shiftDate: currentShift.shiftDate,
           sourceFile: currentShift.sourceFile,
-          tasks: currentShift.tasks,
-          updatedAtMs: Date.now()
+          payloadJson: JSON.stringify(currentShift),
+          updatedAtMs: Date.now(),
+          updatedBy: currentStaffName
         });
       } catch (err) {
-        console.error('Lỗi lưu current_shift:', err);
-        showToast('Không thể đồng bộ lên Firebase!', 'error');
+        console.error('Lỗi lưu trạng thái:', err);
+        showToast('Không thể đồng bộ lên đám mây!', 'error');
       }
     }
 
     async function appendCloudLog(action, detail) {
-      const now = new Date();
-      const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')} ${getTodayStrVN()}`;
       const entry = {
         action,
         detail,
         staffName: currentStaffName,
-        timeStr,
+        timeStr: `${getNowTimeStrVN()} ${getTodayStrVN()}`,
         createdAtMs: Date.now()
       };
       logsList.unshift(entry);
       renderBackupsAndLogs();
-      if (!fbDb || !fbUser) return;
+      if (!isCloudOnline || !fbDb || !fbUser) return;
       try {
-        await addDoc(collection(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_logs'), entry);
-      } catch (e) { /* bỏ qua nếu cục bộ */ }
+        const logsCol = collection(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_logs');
+        await addDoc(logsCol, entry);
+      } catch (e) {}
     }
 
-    // ==================== ĐIỀU HƯỚNG TAB & KHÓA QUẢN LÝ ====================
+    // ==================== ĐIỀU HƯỚNG & KHÓA QUYỀN QUẢN LÝ ====================
+    const MANAGER_ONLY_TABS = new Set(['import', 'backup', 'settings']);
+
     window.switchMainTab = function(tabName) {
-      const restricted = ['import', 'backup', 'settings'];
-      if (restricted.includes(tabName) && !isManagerUnlocked) {
+      if (MANAGER_ONLY_TABS.has(tabName) && !isManagerUnlocked) {
         pendingManagerTab = tabName;
         openPinModal();
         return;
       }
 
       activeMainTab = tabName;
-      ['work', 'gallery', 'import', 'backup', 'settings'].forEach((t) => {
+      const allTabs = ['work', 'gallery', 'import', 'backup', 'settings'];
+      allTabs.forEach((t) => {
         const sec = document.getElementById(`tab-${t}`);
         if (sec) sec.classList.toggle('hidden', t !== tabName);
 
-        const dBtn = document.getElementById(`nav-desk-${t}`);
-        if (dBtn) {
-          dBtn.className = t === tabName
+        const deskBtn = document.getElementById(`nav-desk-${t}`);
+        if (deskBtn) {
+          deskBtn.className = t === tabName
             ? 'w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-extrabold bg-emerald-500 text-slate-950 transition'
             : 'w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-bold text-slate-300 hover:bg-slate-900 transition';
         }
 
-        const mBtn = document.getElementById(`nav-mob-${t}`);
-        if (mBtn) {
-          const isPrimary = t === 'work' || t === 'gallery';
-          mBtn.className = t === tabName
-            ? `${isPrimary ? 'flex-1 min-w-[115px] ' : ''}py-2 px-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shrink-0`
-            : `${isPrimary ? 'flex-1 min-w-[115px] ' : ''}py-2 px-2.5 rounded-xl bg-slate-900 text-slate-300 font-bold text-xs flex items-center justify-center gap-1.5 shrink-0`;
+        const mobBtn = document.getElementById(`nav-mob-${t}`);
+        if (mobBtn) {
+          const isMain = (t === 'work' || t === 'gallery');
+          const base = isMain
+            ? 'flex-1 min-w-[115px] py-2 px-2.5 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 shrink-0 transition'
+            : 'py-2 px-2.5 rounded-xl font-bold text-xs shrink-0 transition';
+          mobBtn.className = t === tabName
+            ? `${base} bg-emerald-500 text-slate-950`
+            : `${base} bg-slate-900 text-slate-300`;
         }
       });
 
@@ -1065,29 +1165,26 @@ service cloud.firestore {
     };
 
     function updateManagerLockUI() {
-      const toggleBtn = document.getElementById('btn-manager-toggle');
-      if (toggleBtn) {
-        if (isManagerUnlocked) {
-          toggleBtn.className = 'px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-extrabold flex items-center gap-1.5 transition';
-          toggleBtn.innerHTML = '<span>🔓 Quản lý (Bấm để khóa)</span>';
-        } else {
-          toggleBtn.className = 'px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-extrabold flex items-center gap-1.5 transition';
-          toggleBtn.innerHTML = '<span>🔒 Mở khóa Quản lý</span>';
+      const btn = document.getElementById('btn-manager-toggle');
+      const icons = document.querySelectorAll('.mgr-lock-icon');
+      if (isManagerUnlocked) {
+        if (btn) {
+          btn.innerHTML = '<span>🔓 Quản lý (Bấm để khóa)</span>';
+          btn.className = 'px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-extrabold flex items-center gap-1.5 transition';
         }
+        icons.forEach((el) => { el.textContent = '🔓'; });
+      } else {
+        if (btn) {
+          btn.innerHTML = '<span>🔒 Mở khóa Quản lý</span>';
+          btn.className = 'px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-extrabold flex items-center gap-1.5 transition';
+        }
+        icons.forEach((el) => { el.textContent = '🔒'; });
       }
-      document.querySelectorAll('.mgr-lock-icon').forEach((el) => {
-        el.textContent = isManagerUnlocked ? '🔓' : '🔒';
-      });
     }
 
     window.handleManagerToggleClick = function() {
       if (isManagerUnlocked) {
-        isManagerUnlocked = false;
-        updateManagerLockUI();
-        if (['import', 'backup', 'settings'].includes(activeMainTab)) {
-          switchMainTab('work');
-        }
-        showToast('Đã khóa quyền Quản lý!');
+        lockDeviceSession();
       } else {
         pendingManagerTab = null;
         openPinModal();
@@ -1096,175 +1193,202 @@ service cloud.firestore {
 
     window.lockDeviceSession = function() {
       isManagerUnlocked = false;
+      pendingManagerTab = null;
       updateManagerLockUI();
-      switchMainTab('work');
-      showToast('Đã khóa máy về chế độ Nhân viên kho!');
+      if (MANAGER_ONLY_TABS.has(activeMainTab)) {
+        switchMainTab('work');
+      }
+      showToast('Đã khóa quyền Quản lý!', 'warning');
     };
 
     function openPinModal() {
       const modal = document.getElementById('pin-modal');
       const inp = document.getElementById('pin-modal-input');
       if (inp) inp.value = '';
-      modal?.classList.remove('hidden');
-      setTimeout(() => inp?.focus(), 60);
+      if (modal) modal.classList.remove('hidden');
+      setTimeout(() => { if (inp) inp.focus(); }, 60);
     }
 
     window.closePinModal = function() {
-      document.getElementById('pin-modal')?.classList.add('hidden');
+      const modal = document.getElementById('pin-modal');
+      if (modal) modal.classList.add('hidden');
+      pendingManagerTab = null;
     };
 
     window.confirmManagerPin = function() {
-      const val = (document.getElementById('pin-modal-input')?.value || '').trim();
+      const inp = document.getElementById('pin-modal-input');
+      const val = (inp ? inp.value : '').trim();
       if (val !== managerPinCode) {
         showToast('Sai mã PIN Quản lý!', 'error');
         return;
       }
       isManagerUnlocked = true;
       updateManagerLockUI();
+      const targetTab = pendingManagerTab;
       closePinModal();
-      appendCloudLog('MỞ QUYỀN QUẢN LÝ', `${currentStaffName} mở khóa`);
-      showToast('Đã mở khóa quyền Quản lý!');
-      if (pendingManagerTab) {
-        const target = pendingManagerTab;
-        pendingManagerTab = null;
-        switchMainTab(target);
-      }
+      appendCloudLog('MỞ QUYỀN QUẢN LÝ', `${currentStaffName} đã mở khóa`);
+      showToast('Đã mở khóa quyền Quản lý!', 'success');
+      if (targetTab) switchMainTab(targetTab);
     };
 
+    // ==================== TÊN NHÂN VIÊN ====================
     window.openStaffNameModal = function() {
       const modal = document.getElementById('staff-modal');
       const inp = document.getElementById('staff-modal-input');
       if (inp) inp.value = currentStaffName;
-      modal?.classList.remove('hidden');
-      setTimeout(() => inp?.focus(), 60);
+      if (modal) modal.classList.remove('hidden');
+      setTimeout(() => { if (inp) inp.focus(); }, 60);
     };
 
     window.closeStaffNameModal = function() {
-      document.getElementById('staff-modal')?.classList.add('hidden');
+      const modal = document.getElementById('staff-modal');
+      if (modal) modal.classList.add('hidden');
     };
 
     window.saveStaffName = function() {
-      const val = (document.getElementById('staff-modal-input')?.value || '').trim();
+      const inp = document.getElementById('staff-modal-input');
+      const val = (inp ? inp.value : '').trim();
       if (!val) {
         showToast('Vui lòng nhập tên nhân viên!', 'warning');
         return;
       }
       currentStaffName = val;
-      document.getElementById('header-staff-name').textContent = currentStaffName;
+      try { localStorage.setItem('wh_gs25_staff_name', val); } catch (e) {}
+      document.getElementById('header-staff-name').textContent = val;
       closeStaffNameModal();
-      showToast(`Đã đổi tên nhân viên: ${currentStaffName}`);
+      showToast(`Đã đổi tên nhân viên: ${val}`, 'success');
     };
 
-    // ==================== QUÉT MÃ VẠCH PDA & TÌM KIẾM ====================
-    window.handleWorkSearchInput = function(val) {
-      renderWorkCards();
-    };
+    // ==================== BỘ BẮT MÃ VẠCH PDA & TÌM KIẾM ====================
+    let pdaScanBuffer = '';
+    let pdaLastKeyTime = 0;
 
-    window.clearWorkSearch = function() {
-      const inp = document.getElementById('work-search-input');
-      if (inp) inp.value = '';
-      renderWorkCards();
-      inp?.focus();
-    };
+    document.addEventListener('keydown', (e) => {
+      // Bỏ qua nếu đang mở modal hoặc đang gõ vào ô input/textarea
+      const activeTag = document.activeElement ? document.activeElement.tagName : '';
+      const isAnyModalOpen = !document.getElementById('work-modal').classList.contains('hidden') ||
+                             !document.getElementById('pin-modal').classList.contains('hidden') ||
+                             !document.getElementById('staff-modal').classList.contains('hidden') ||
+                             !document.getElementById('gsheet-modal').classList.contains('hidden');
+      if (isAnyModalOpen) return;
 
-    window.handleSearchEnterKey = function(e) {
-      if (e.key !== 'Enter') return;
-      e.preventDefault();
-      triggerBarcodeLookup((e.target.value || '').trim());
-    };
+      if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
 
-    function triggerBarcodeLookup(rawCode) {
-      const cleanCode = String(rawCode || '').replace(/[\r\n\t\s]+/g, '').toUpperCase();
-      const inp = document.getElementById('work-search-input');
-      if (inp) inp.value = cleanCode;
-      renderWorkCards();
+      const now = Date.now();
+      if (now - pdaLastKeyTime > 120) {
+        pdaScanBuffer = '';
+      }
+      pdaLastKeyTime = now;
 
-      if (!cleanCode) return;
-      const tasks = currentShift.tasks || [];
-      if (tasks.length === 0) {
-        showToast(isCloudOnline
-          ? 'Ca hiện tại chưa có đơn hàng nào được nạp!'
-          : 'Máy đang ở Chế độ cục bộ (0 đơn)! Hãy kết nối Firebase.', 'warning');
+      if (e.key === 'Enter' && pdaScanBuffer.length >= 3) {
+        e.preventDefault();
+        const code = pdaScanBuffer.trim();
+        pdaScanBuffer = '';
+        if (activeMainTab !== 'work') switchMainTab('work');
+        const searchInp = document.getElementById('work-search-input');
+        if (searchInp) searchInp.value = code;
+        handleWorkSearchInput(code);
+        triggerExactBarcodeMatch(code);
         return;
       }
 
-      const matches = tasks.filter((t) => {
-        const sid = (t.storeId || '').toUpperCase();
-        return sid === cleanCode || sid.endsWith(cleanCode) || (sid.length >= 4 && cleanCode.includes(sid));
-      });
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        pdaScanBuffer += e.key;
+      }
+    });
 
+    window.handleWorkSearchInput = function() {
+      renderWorkCards();
+    };
+
+    window.handleSearchEnterKey = function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const val = (e.target.value || '').trim();
+        if (val) triggerExactBarcodeMatch(val);
+      }
+    };
+
+    function triggerExactBarcodeMatch(rawCode) {
+      const q = rawCode.toUpperCase().trim();
+      const matches = currentShift.tasks.filter((t) =>
+        t.storeId.toUpperCase() === q ||
+        t.dos.some((d) => String(d.doNo).toUpperCase() === q)
+      );
       if (matches.length === 1) {
         openWorkModal(matches[0].taskKey);
       } else if (matches.length > 1) {
-        document.getElementById('work-cards-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        showToast(`Tìm thấy ${matches.length} mặt hàng của cửa hàng ${matches[0].storeId}!`);
-      } else {
-        showToast(`Không tìm thấy cửa hàng "${cleanCode}" trong ca!`, 'warning');
+        showToast(`Tìm thấy ${matches.length} mặt hàng của ${q}`, 'info');
       }
     }
 
-    function setupGlobalPdaBarcodeScanner() {
-      let scanBuffer = '';
-      let lastKeyTime = 0;
+    window.clearWorkSearch = function() {
+      const inp = document.getElementById('work-search-input');
+      if (inp) {
+        inp.value = '';
+        inp.focus();
+      }
+      renderWorkCards();
+    };
 
-      document.addEventListener('keydown', (e) => {
-        const tag = (document.activeElement?.tagName || '').toUpperCase();
-        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-        const modalOpen = !document.getElementById('work-modal')?.classList.contains('hidden');
-        if (modalOpen || activeMainTab !== 'work') return;
-
-        const now = Date.now();
-        if (now - lastKeyTime > 150) scanBuffer = '';
-        lastKeyTime = now;
-
-        if (e.key === 'Enter' && scanBuffer.length >= 3) {
-          e.preventDefault();
-          const code = scanBuffer;
-          scanBuffer = '';
-          triggerBarcodeLookup(code);
-          return;
-        }
-        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-          scanBuffer += e.key;
-        }
-      });
-    }
-
-    // ==================== HIỂN THỊ DANH SÁCH THẺ MẶT HÀNG ====================
-    window.setWorkStatusFilter = function(flt) {
-      workStatusFilter = flt;
+    window.setWorkStatusFilter = function(status) {
+      workStatusFilter = status;
       const map = {
-        all: 'px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold transition',
-        pending: 'px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-extrabold transition',
-        done: 'px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold transition',
-        d0: 'px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-extrabold transition'
+        all: 'flt-status-all',
+        pending: 'flt-status-pending',
+        done: 'flt-status-done',
+        d0: 'flt-status-d0'
       };
-      const base = {
-        all: 'px-3 py-1.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-extrabold transition',
-        pending: 'px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold transition',
-        done: 'px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold transition',
-        d0: 'px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-extrabold transition'
-      };
-      ['all', 'pending', 'done', 'd0'].forEach((k) => {
-        const el = document.getElementById(`flt-status-${k}`);
-        if (el) el.className = k === flt ? map[k] : base[k];
+      Object.entries(map).forEach(([k, id]) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (k === status) {
+          el.className = 'px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold transition';
+        } else if (k === 'pending') {
+          el.className = 'px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-extrabold transition';
+        } else if (k === 'done') {
+          el.className = 'px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold transition';
+        } else if (k === 'd0') {
+          el.className = 'px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold transition';
+        } else {
+          el.className = 'px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold transition';
+        }
       });
       renderWorkCards();
     };
 
     window.setWorkTypeFilter = function(typeName) {
       workTypeFilter = typeName;
+      renderWorkTypeFilterPills();
       renderWorkCards();
     };
 
-    function refreshAllUI() {
-      const tasks = currentShift.tasks || [];
-      const doneCount = tasks.filter((t) => t.done).length;
+    function renderWorkTypeFilterPills() {
+      const bar = document.getElementById('work-type-filter-bar');
+      if (!bar) return;
+      const types = Array.from(new Set(currentShift.tasks.map((t) => t.typeOrder).filter(Boolean)));
+      if (types.length === 0) {
+        bar.innerHTML = '';
+        return;
+      }
+      const allBtn = `<button type="button" onclick="setWorkTypeFilter('ALL')" class="px-2.5 py-1 rounded-xl text-xs font-extrabold transition ${workTypeFilter === 'ALL' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">Mọi loại (${currentShift.tasks.length})</button>`;
+      const pills = types.map((tp) => {
+        const count = currentShift.tasks.filter((t) => t.typeOrder === tp).length;
+        const active = workTypeFilter === tp;
+        return `<button type="button" onclick="setWorkTypeFilter('${escapeHtml(tp).replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-xl text-xs font-extrabold transition ${active ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${escapeHtml(tp)} (${count})</button>`;
+      }).join('');
+      bar.innerHTML = allBtn + pills;
+    }
+
+    // ==================== HIỂN THỊ DANH SÁCH THẺ MẶT HÀNG ====================
+    function refreshAllViews() {
+      const total = currentShift.tasks.length;
+      const done = currentShift.tasks.filter((t) => t.done).length;
       const photoCount = Object.keys(photosMap).length;
 
-      document.getElementById('top-progress-pill').textContent = `${doneCount}/${tasks.length} mặt hàng đã hoàn tất`;
-      document.getElementById('badge-desk-work').textContent = tasks.length - doneCount;
-      document.getElementById('badge-mob-work').textContent = tasks.length - doneCount;
+      document.getElementById('top-progress-pill').textContent = `${done}/${total} mặt hàng đã hoàn tất`;
+      document.getElementById('badge-desk-work').textContent = total;
+      document.getElementById('badge-mob-work').textContent = total;
       document.getElementById('badge-desk-gallery').textContent = photoCount;
       document.getElementById('badge-mob-gallery').textContent = photoCount;
 
@@ -1276,151 +1400,143 @@ service cloud.firestore {
       if (activeMainTab === 'gallery') renderGalleryTab();
     }
 
-    function renderWorkTypeFilterPills() {
-      const bar = document.getElementById('work-type-filter-bar');
-      if (!bar) return;
-      const types = Array.from(new Set((currentShift.tasks || []).map((t) => t.typeOrder || 'Khác')));
-      if (types.length <= 1) {
-        bar.innerHTML = '';
-        return;
-      }
-      const allBtn = `<button type="button" onclick="setWorkTypeFilter('ALL')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${workTypeFilter === 'ALL' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'}">Mọi loại</button>`;
-      const pills = types.map((tp) => {
-        const active = workTypeFilter === tp;
-        return `<button type="button" onclick="setWorkTypeFilter('${escapeAttr(tp)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${active ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700'}">${escapeHtml(tp)}</button>`;
-      }).join('');
-      bar.innerHTML = allBtn + pills;
-    }
-
     function renderWorkCards() {
       const grid = document.getElementById('work-cards-grid');
       const emptyBox = document.getElementById('work-empty-state');
       if (!grid || !emptyBox) return;
 
-      const tasks = currentShift.tasks || [];
-      if (tasks.length === 0) {
+      if (currentShift.tasks.length === 0) {
         grid.innerHTML = '';
         emptyBox.classList.remove('hidden');
         return;
       }
       emptyBox.classList.add('hidden');
 
-      const q = (document.getElementById('work-search-input')?.value || '').trim().toLowerCase();
-      const filtered = tasks.filter((t) => {
+      const q = (document.getElementById('work-search-input').value || '').toLowerCase().trim();
+
+      const filtered = currentShift.tasks.filter((t) => {
         if (workStatusFilter === 'pending' && t.done) return false;
         if (workStatusFilter === 'done' && !t.done) return false;
         if (workStatusFilter === 'd0' && !t.isD0) return false;
-        if (workTypeFilter !== 'ALL' && (t.typeOrder || 'Khác') !== workTypeFilter) return false;
+        if (workTypeFilter !== 'ALL' && t.typeOrder !== workTypeFilter) return false;
+
         if (q) {
-          const inStore = (t.storeId || '').toLowerCase().includes(q) || (t.storeName || '').toLowerCase().includes(q);
-          const inType = (t.typeOrder || '').toLowerCase().includes(q);
-          const inDo = (t.dos || []).some((d) => (d.doNo || '').toLowerCase().includes(q));
-          if (!inStore && !inType && !inDo) return false;
+          const hitStore = t.storeId.toLowerCase().includes(q) || t.storeName.toLowerCase().includes(q);
+          const hitType = t.typeOrder.toLowerCase().includes(q);
+          const hitDo = t.dos.some((d) => String(d.doNo).toLowerCase().includes(q));
+          if (!hitStore && !hitType && !hitDo) return false;
         }
         return true;
       });
 
       if (filtered.length === 0) {
-        grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs font-bold text-slate-500">Không tìm thấy mặt hàng nào khớp điều kiện lọc.</div>`;
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs sm:text-sm font-bold text-slate-500">Không tìm thấy mặt hàng nào khớp điều kiện lọc.</div>`;
         return;
       }
 
       grid.innerHTML = filtered.map((t) => {
-        const hasPhoto = !!(t.photoId && photosMap[t.photoId]);
-        const doCount = (t.dos || []).length;
-        const checkedDoCount = (t.dos || []).filter((d) => d.checked).length;
-        const cardBorder = t.done ? 'border-emerald-300 bg-emerald-50/40' : (t.isD0 ? 'border-rose-300 bg-white' : 'border-slate-200 bg-white');
+        const hasPhoto = Boolean(t.photoId && photosMap[t.photoId]);
+        const cardBorder = t.done
+          ? 'border-emerald-300 bg-emerald-50/40'
+          : (t.isD0 ? 'border-rose-300 bg-white' : 'border-slate-200 bg-white hover:border-emerald-400');
 
         return `
-        <div onclick="openWorkModal('${escapeAttr(t.taskKey)}')" class="rounded-3xl border-2 ${cardBorder} p-4 shadow-xs hover:shadow-md transition cursor-pointer flex flex-col justify-between gap-3">
-          <div class="space-y-2">
-            <div class="flex items-start justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="px-2.5 py-1 rounded-xl bg-slate-900 text-white text-xs font-black tracking-tight">${escapeHtml(t.storeId)}</span>
-                <span class="px-2.5 py-1 rounded-xl bg-blue-50 text-blue-800 border border-blue-200 text-xs font-black">${escapeHtml(t.typeOrder)}</span>
-                ${t.isD0 ? '<span class="px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-black">D+0</span>' : ''}
+          <div onclick="openWorkModal('${escapeHtml(t.taskKey).replace(/'/g, "\\'")}')" class="rounded-3xl border-2 ${cardBorder} p-4 shadow-xs cursor-pointer transition flex flex-col justify-between gap-3">
+            <div class="space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="px-2.5 py-1 rounded-xl bg-slate-900 text-white text-xs font-black">${escapeHtml(t.storeId)}</span>
+                  <span class="px-2.5 py-1 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 text-xs font-extrabold">${escapeHtml(t.typeOrder)}</span>
+                  ${t.isD0 ? '<span class="px-2 py-0.5 rounded-lg bg-rose-100 text-rose-700 text-[10px] font-black">🔥 D+0</span>' : ''}
+                  ${t.trip ? `<span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600 text-[10px] font-bold">${escapeHtml(t.trip)}</span>` : ''}
+                </div>
+                <span class="px-2.5 py-1 rounded-xl text-[11px] font-black shrink-0 ${t.done ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}">
+                  ${t.done ? '✅ Đã xong' : '⏳ Chờ soạn'}
+                </span>
               </div>
-              <span class="px-2.5 py-1 rounded-full text-[11px] font-black ${t.done ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'}">
-                ${t.done ? '✓ Xong' : 'Chờ làm'}
-              </span>
+
+              <div class="font-extrabold text-sm text-slate-900 leading-snug line-clamp-2">${escapeHtml(t.storeName)}</div>
+
+              <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-500">
+                <span>📦 ${t.dos.length} DO · SL: <b class="text-slate-800">${t.totalQty}</b></span>
+                ${hasPhoto ? '<span class="text-blue-600 font-extrabold">📸 Đã có ảnh check</span>' : ''}
+              </div>
+
+              ${t.done ? `<div class="text-[11px] font-bold text-emerald-700">✓ ${escapeHtml(t.doneBy || 'NV')} · ${escapeHtml(t.doneAt || '')}</div>` : ''}
+              ${t.note ? `<div class="text-[11px] font-semibold text-rose-600 bg-rose-50 px-2.5 py-1 rounded-xl">📝 ${escapeHtml(t.note)}</div>` : ''}
             </div>
 
-            <div class="text-xs sm:text-sm font-extrabold text-slate-900 line-clamp-2">${escapeHtml(t.storeName)}</div>
-
-            <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold text-slate-500">
-              <span>📦 ${doCount} DO (${checkedDoCount}/${doCount})</span>
-              <span>•</span>
-              <span>SL: <b class="text-slate-800">${t.totalQty}</b></span>
-              ${t.trip ? `<span>• Trip: <b class="text-slate-800">${escapeHtml(t.trip)}</b></span>` : ''}
-              ${hasPhoto ? '<span class="text-blue-600 font-black">• 📸 Có ảnh</span>' : ''}
+            <div class="pt-2 border-t border-slate-100 flex items-center gap-2" onclick="event.stopPropagation()">
+              ${t.done ? `
+                <button type="button" onclick="toggleQuickComplete('${escapeHtml(t.taskKey).replace(/'/g, "\\'")}', false)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold transition">
+                  ↩️ Hoàn tác
+                </button>
+              ` : `
+                <button type="button" onclick="toggleQuickComplete('${escapeHtml(t.taskKey).replace(/'/g, "\\'")}', true)" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition">
+                  ✅ Xong ngay
+                </button>
+              `}
+              <button type="button" onclick="openWorkModal('${escapeHtml(t.taskKey).replace(/'/g, "\\'")}')" class="flex-1 py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold text-center transition">
+                ⚡ Làm xong &amp; Chụp hình 📸
+              </button>
             </div>
-
-            ${t.done ? `<div class="text-[11px] font-bold text-emerald-700">NV: ${escapeHtml(t.doneBy || 'Kho')} · ${escapeHtml(t.doneAt || '')}</div>` : ''}
           </div>
-
-          <div class="pt-2 border-t border-slate-100 flex items-center gap-2" onclick="event.stopPropagation()">
-            <button type="button" onclick="quickCompleteTask('${escapeAttr(t.taskKey)}')" class="flex-1 py-2.5 px-3 rounded-2xl ${t.done ? 'bg-slate-200 text-slate-700' : 'bg-emerald-600 hover:bg-emerald-700 text-white'} text-xs font-black transition">
-              ${t.done ? '↩️ Hoàn tác' : '✅ Xong ngay'}
-            </button>
-            <button type="button" onclick="openWorkModal('${escapeAttr(t.taskKey)}')" class="py-2.5 px-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition">
-              📸 Chi tiết &amp; Ảnh
-            </button>
-          </div>
-        </div>`;
+        `;
       }).join('');
     }
 
-    // ==================== THAO TÁC HOÀN TẤT NHANH & MODAL 1 MÀN HÌNH ====================
-    window.quickCompleteTask = async function(taskKey) {
-      const task = (currentShift.tasks || []).find((t) => t.taskKey === taskKey);
+    window.toggleQuickComplete = async function(taskKey, markDone) {
+      const task = currentShift.tasks.find((t) => t.taskKey === taskKey);
       if (!task) return;
-
-      const now = new Date();
-      const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')} ${getTodayStrVN()}`;
-
-      task.done = !task.done;
-      if (task.done) {
+      task.done = markDone;
+      if (markDone) {
         task.doneBy = currentStaffName;
-        task.doneAt = timeStr;
-        (task.dos || []).forEach((d) => { d.checked = true; });
-        showToast(`✅ Đã hoàn tất ${task.storeId} · ${task.typeOrder}`);
+        task.doneAt = `${getNowTimeStrVN()} ${currentShift.shiftDate}`;
+        task.dos.forEach((d) => { d.checked = true; });
+        showToast(`✅ Đã hoàn tất ${task.storeId} (${task.typeOrder})!`, 'success');
       } else {
         task.doneBy = '';
         task.doneAt = '';
-        showToast(`↩️ Đã mở lại ${task.storeId} · ${task.typeOrder}`, 'warning');
+        showToast(`Đã hoàn tác trạng thái ${task.storeId}`, 'warning');
       }
-
-      refreshAllUI();
-      await persistShiftToCloud();
+      refreshAllViews();
+      await persistCurrentShift();
     };
 
+    // ==================== MODAL LÀM XONG & CHỤP HÌNH (1 MÀN HÌNH) ====================
     window.openWorkModal = function(taskKey) {
-      const task = (currentShift.tasks || []).find((t) => t.taskKey === taskKey);
+      const task = currentShift.tasks.find((t) => t.taskKey === taskKey);
       if (!task) return;
-
       activeModalTaskKey = taskKey;
       pendingNewPhotoDataUrl = null;
       stopLiveCameraStream();
 
       document.getElementById('wm-store-id').textContent = task.storeId;
       document.getElementById('wm-item-type').textContent = task.typeOrder;
-      document.getElementById('wm-trip-badge').textContent = task.trip ? `TRIP ${task.trip}` : 'GS25';
+      document.getElementById('wm-trip-badge').textContent = task.trip || (task.isD0 ? 'D+0' : 'GS25');
       document.getElementById('wm-store-name').textContent = task.storeName;
+      document.getElementById('wm-do-header').textContent = `1. Danh sách mã DO cần soạn (${task.dos.length} DO):`;
       document.getElementById('wm-note-input').value = task.note || '';
 
       renderModalDoList(task);
 
-      const exBox = document.getElementById('wm-existing-photo-box');
-      const exImg = document.getElementById('wm-existing-photo-img');
-      if (task.photoId && photosMap[task.photoId]) {
-        exImg.src = photosMap[task.photoId].dataUrl;
-        exBox.classList.remove('hidden');
+      // Ảnh cũ nếu có
+      const existingBox = document.getElementById('wm-existing-photo-box');
+      const existingImg = document.getElementById('wm-existing-photo-img');
+      if (task.photoId && photosMap[task.photoId] && photosMap[task.photoId].dataUrl) {
+        existingImg.src = photosMap[task.photoId].dataUrl;
+        existingBox.classList.remove('hidden');
       } else {
-        exBox.classList.add('hidden');
+        existingImg.src = '';
+        existingBox.classList.add('hidden');
       }
 
-      document.getElementById('wm-new-photo-preview-box').classList.add('hidden');
+      // Reset ảnh mới
+      const newBox = document.getElementById('wm-new-photo-preview-box');
+      const newImg = document.getElementById('wm-new-photo-img');
       const camInp = document.getElementById('wm-camera-input');
+      if (newBox) newBox.classList.add('hidden');
+      if (newImg) newImg.src = '';
       if (camInp) camInp.value = '';
 
       document.getElementById('work-modal').classList.remove('hidden');
@@ -1430,104 +1546,100 @@ service cloud.firestore {
       stopLiveCameraStream();
       document.getElementById('work-modal').classList.add('hidden');
       activeModalTaskKey = null;
+      pendingNewPhotoDataUrl = null;
     };
 
     function renderModalDoList(task) {
-      const dos = task.dos || [];
-      document.getElementById('wm-do-header').textContent = `1. Danh sách mã DO cần soạn (${dos.length} DO):`;
-      const listEl = document.getElementById('wm-do-list');
-      if (dos.length === 0) {
-        listEl.innerHTML = `<div class="p-3 rounded-xl bg-slate-50 text-xs text-slate-500">Mặt hàng này không tách lẻ mã DO.</div>`;
+      const box = document.getElementById('wm-do-list');
+      if (!box) return;
+      if (!task.dos || task.dos.length === 0) {
+        box.innerHTML = `<div class="p-3 rounded-xl bg-slate-50 text-xs text-slate-500">Đơn gộp cửa hàng (Tổng SL: ${task.totalQty})</div>`;
         return;
       }
-      listEl.innerHTML = dos.map((d, idx) => `
+      box.innerHTML = task.dos.map((d, idx) => `
         <label class="flex items-center justify-between p-2.5 rounded-xl border ${d.checked ? 'bg-emerald-50 border-emerald-300' : 'bg-white border-slate-200'} cursor-pointer">
-          <span class="flex items-center gap-2.5 text-xs font-extrabold text-slate-900">
-            <input type="checkbox" ${d.checked ? 'checked' : ''} onchange="toggleSingleDoCheck(${idx}, this.checked)" class="w-4 h-4 accent-emerald-600" />
-            <span>${escapeHtml(d.doNo || `DO #${idx + 1}`)}</span>
-          </span>
-          <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-800 text-xs font-black">SL: ${d.qty || 1}</span>
+          <div class="flex items-center gap-2.5">
+            <input type="checkbox" ${d.checked ? 'checked' : ''} onchange="toggleSingleDoInModal(${idx}, this.checked)" class="w-4 h-4 accent-emerald-600" />
+            <span class="text-xs font-black text-slate-900">${escapeHtml(d.doNo)}</span>
+          </div>
+          <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-xs font-extrabold">SL: ${d.qty}</span>
         </label>
       `).join('');
     }
 
-    window.toggleSingleDoCheck = function(idx, checked) {
-      const task = (currentShift.tasks || []).find((t) => t.taskKey === activeModalTaskKey);
+    window.toggleSingleDoInModal = function(idx, checked) {
+      const task = currentShift.tasks.find((t) => t.taskKey === activeModalTaskKey);
       if (!task || !task.dos[idx]) return;
       task.dos[idx].checked = checked;
       renderModalDoList(task);
     };
 
     window.toggleAllDosInModal = function() {
-      const task = (currentShift.tasks || []).find((t) => t.taskKey === activeModalTaskKey);
+      const task = currentShift.tasks.find((t) => t.taskKey === activeModalTaskKey);
       if (!task) return;
-      (task.dos || []).forEach((d) => { d.checked = true; });
+      const allChecked = task.dos.every((d) => d.checked);
+      task.dos.forEach((d) => { d.checked = !allChecked; });
       renderModalDoList(task);
     };
 
-    // Đóng dấu thông tin Store + Mặt hàng + Ngày giờ lên ảnh chụp
-    function stampPhotoWithMetadata(rawDataUrl, task) {
-      return new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-          const maxW = 1024;
-          const scale = img.width > maxW ? (maxW / img.width) : 1;
-          const w = Math.round(img.width * scale);
-          const h = Math.round(img.height * scale);
+    // Đóng dấu watermark lên ảnh chụp (Mã CH + Mặt hàng + Ngày Giờ + Nhân viên)
+    function watermarkImageFileOrCanvas(sourceImgOrVideo, width, height, task) {
+      const maxW = 1024;
+      const scale = width > maxW ? (maxW / width) : 1;
+      const w = Math.round(width * scale);
+      const h = Math.round(height * scale);
 
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, w, h);
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(sourceImgOrVideo, 0, 0, w, h);
 
-          const barH = Math.max(54, Math.round(h * 0.11));
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
-          ctx.fillRect(0, h - barH, w, barH);
+      const barH = Math.max(54, Math.round(h * 0.11));
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillRect(0, h - barH, w, barH);
 
-          const now = new Date();
-          const stampTime = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')} ${getTodayStrVN()}`;
+      const fontSizeMain = Math.max(14, Math.round(barH * 0.34));
+      const fontSizeSub = Math.max(11, Math.round(barH * 0.25));
+      ctx.fillStyle = '#34d399';
+      ctx.font = `900 ${fontSizeMain}px Inter, sans-serif`;
+      ctx.fillText(`${task.storeId} · ${task.typeOrder} (${task.storeName})`, 14, h - barH + fontSizeMain + 6);
 
-          ctx.fillStyle = '#34d399';
-          ctx.font = `bold ${Math.max(14, Math.round(barH * 0.34))}px Inter, sans-serif`;
-          ctx.fillText(`${task.storeId} · ${task.typeOrder} (${task.storeName})`, 14, h - barH + Math.round(barH * 0.42));
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = `600 ${fontSizeSub}px Inter, sans-serif`;
+      ctx.fillText(`Ngày ca: ${currentShift.shiftDate} · Giờ check: ${getNowTimeStrVN()} · NV: ${currentStaffName}`, 14, h - 10);
 
-          ctx.fillStyle = '#f8fafc';
-          ctx.font = `600 ${Math.max(12, Math.round(barH * 0.28))}px Inter, sans-serif`;
-          ctx.fillText(`NV: ${currentStaffName} · ${stampTime}`, 14, h - Math.round(barH * 0.18));
-
-          resolve(canvas.toDataURL('image/jpeg', 0.72));
-        };
-        img.src = rawDataUrl;
-      });
+      return canvas.toDataURL('image/jpeg', 0.78);
     }
 
     window.handleModalPhotoSelected = function(event) {
-      const file = event.target.files?.[0];
-      if (!file) return;
-      const task = (currentShift.tasks || []).find((t) => t.taskKey === activeModalTaskKey);
-      if (!task) return;
+      const file = event.target.files && event.target.files[0];
+      const task = currentShift.tasks.find((t) => t.taskKey === activeModalTaskKey);
+      if (!file || !task) return;
 
       const reader = new FileReader();
-      reader.onload = async (e) => {
-        const stamped = await stampPhotoWithMetadata(e.target.result, task);
-        pendingNewPhotoDataUrl = stamped;
-        document.getElementById('wm-new-photo-img').src = stamped;
-        document.getElementById('wm-new-photo-preview-box').classList.remove('hidden');
-        showToast('Đã chụp & đóng dấu thông tin lên ảnh!');
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          pendingNewPhotoDataUrl = watermarkImageFileOrCanvas(img, img.width, img.height, task);
+          document.getElementById('wm-new-photo-img').src = pendingNewPhotoDataUrl;
+          document.getElementById('wm-new-photo-preview-box').classList.remove('hidden');
+          showToast('Đã chụp & đóng dấu thông tin cửa hàng lên ảnh!', 'success');
+        };
+        img.src = e.target.result;
       };
       reader.readAsDataURL(file);
     };
 
     window.openLiveCameraStream = async function() {
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
         liveCameraStream = stream;
-        const vid = document.getElementById('wm-live-video');
-        vid.srcObject = stream;
+        const video = document.getElementById('wm-live-video');
+        video.srcObject = stream;
         document.getElementById('wm-live-cam-box').classList.remove('hidden');
       } catch (err) {
-        showToast('Trình duyệt chặn khung ngắm trực tiếp, hãy dùng nút "Mở Camera Chụp Hình" màu xanh!', 'warning');
+        showToast('Trình duyệt không mở được khung ngắm trực tiếp, hãy dùng nút Mở Camera Chụp Hình!', 'warning');
       }
     };
 
@@ -1536,43 +1648,42 @@ service cloud.firestore {
         liveCameraStream.getTracks().forEach((tr) => tr.stop());
         liveCameraStream = null;
       }
-      document.getElementById('wm-live-cam-box')?.classList.add('hidden');
+      const box = document.getElementById('wm-live-cam-box');
+      if (box) box.classList.add('hidden');
     };
 
-    window.captureFromLiveStream = async function() {
-      const vid = document.getElementById('wm-live-video');
-      const task = (currentShift.tasks || []).find((t) => t.taskKey === activeModalTaskKey);
-      if (!vid || !task) return;
+    window.captureFromLiveStream = function() {
+      const video = document.getElementById('wm-live-video');
+      const task = currentShift.tasks.find((t) => t.taskKey === activeModalTaskKey);
+      if (!video || !task || !video.videoWidth) return;
 
-      const c = document.createElement('canvas');
-      c.width = vid.videoWidth || 800;
-      c.height = vid.videoHeight || 600;
-      c.getContext('2d').drawImage(vid, 0, 0, c.width, c.height);
-
-      const stamped = await stampPhotoWithMetadata(c.toDataURL('image/jpeg', 0.8), task);
-      pendingNewPhotoDataUrl = stamped;
-      document.getElementById('wm-new-photo-img').src = stamped;
+      pendingNewPhotoDataUrl = watermarkImageFileOrCanvas(video, video.videoWidth, video.videoHeight, task);
+      document.getElementById('wm-new-photo-img').src = pendingNewPhotoDataUrl;
       document.getElementById('wm-new-photo-preview-box').classList.remove('hidden');
       stopLiveCameraStream();
-      showToast('Đã chụp ảnh từ khung ngắm!');
+      showToast('Đã chụp ảnh xác nhận!', 'success');
     };
 
-    window.submitWorkModal = async function(savePhotoFlag) {
-      const task = (currentShift.tasks || []).find((t) => t.taskKey === activeModalTaskKey);
+    window.submitWorkModal = async function(requirePhotoSave) {
+      const task = currentShift.tasks.find((t) => t.taskKey === activeModalTaskKey);
       if (!task) return;
 
-      const now = new Date();
-      const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')} ${getTodayStrVN()}`;
+      if (requirePhotoSave && !pendingNewPhotoDataUrl && !task.photoId) {
+        showToast('Bạn chưa chụp ảnh mới! Hãy chụp ảnh hoặc bấm "Làm xong (Không cần ảnh)".', 'warning');
+        return;
+      }
 
-      task.note = (document.getElementById('wm-note-input')?.value || '').trim();
+      const noteVal = (document.getElementById('wm-note-input').value || '').trim();
+      task.note = noteVal;
       task.done = true;
       task.doneBy = currentStaffName;
-      task.doneAt = timeStr;
-      (task.dos || []).forEach((d) => { d.checked = true; });
+      task.doneAt = `${getNowTimeStrVN()} ${currentShift.shiftDate}`;
+      task.dos.forEach((d) => { d.checked = true; });
 
-      if (savePhotoFlag && pendingNewPhotoDataUrl) {
-        const photoId = `${currentShift.shiftDate}_${task.taskKey}`.replace(/[^a-zA-Z0-9_-]/g, '_');
-        const photoDoc = {
+      // Lưu ảnh nếu có chụp mới
+      if (pendingNewPhotoDataUrl) {
+        const photoId = `PHOTO_${task.storeId}_${Date.now()}`;
+        const photoRecord = {
           id: photoId,
           taskKey: task.taskKey,
           storeId: task.storeId,
@@ -1580,243 +1691,150 @@ service cloud.firestore {
           typeOrder: task.typeOrder,
           shiftDate: currentShift.shiftDate,
           staffName: currentStaffName,
-          capturedAt: timeStr,
+          capturedAt: task.doneAt,
           dataUrl: pendingNewPhotoDataUrl
         };
-        photosMap[photoId] = photoDoc;
+        photosMap[photoId] = photoRecord;
         task.photoId = photoId;
 
-        if (fbDb && fbUser) {
+        if (isCloudOnline && fbDb && fbUser) {
           try {
-            await setDoc(doc(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_photos', photoId), photoDoc);
-          } catch (e) {
-            console.error('Lỗi lưu ảnh lên Firestore:', e);
-            showToast('Ảnh quá lớn hoặc mất mạng khi lưu đám mây!', 'warning');
+            const pDoc = doc(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_photos', photoId);
+            await setDoc(pDoc, photoRecord);
+          } catch (err) {
+            console.error('Lỗi lưu ảnh lên cloud:', err);
           }
         }
       }
 
       closeWorkModal();
-      refreshAllUI();
-      await persistShiftToCloud();
-      showToast(`✅ Đã hoàn tất ${task.storeId} · ${task.typeOrder}`);
+      refreshAllViews();
+      await persistCurrentShift();
+      showToast(`✅ Đã hoàn tất ${task.storeId} (${task.typeOrder})!`, 'success');
     };
 
-    // ==================== NẠP FILE EXCEL WMS & TÍCH CHỌN LOẠI ĐƠN ====================
-    function setupExcelDropzone() {
-      const dz = document.getElementById('excel-dropzone');
-      if (!dz) return;
-      ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => {
-        e.preventDefault();
-        dz.classList.add('border-emerald-500', 'bg-emerald-50/50');
-      }));
-      ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => {
-        e.preventDefault();
-        dz.classList.remove('border-emerald-500', 'bg-emerald-50/50');
-      }));
-      dz.addEventListener('drop', (e) => {
-        const file = e.dataTransfer?.files?.[0];
-        if (file) readExcelFile(file);
-      });
-    }
-
+    // ==================== NẠP FILE EXCEL & CHỌN LOẠI ĐƠN ====================
     window.handleExcelFileUpload = function(event) {
-      const file = event.target.files?.[0];
-      if (file) {
-        readExcelFile(file);
-        event.target.value = '';
-      }
-    };
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      rawExcelFileName = file.name;
 
-    function readExcelFile(file) {
       const reader = new FileReader();
       reader.onload = (e) => {
         try {
           const data = new Uint8Array(e.target.result);
           const wb = XLSX.read(data, { type: 'array' });
-          let bestRows = [];
-          wb.SheetNames.forEach((name) => {
-            const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { defval: '' });
-            if (rows.length > bestRows.length) bestRows = rows;
+          let combinedRows = [];
+          wb.SheetNames.forEach((sheetName) => {
+            const ws = wb.Sheets[sheetName];
+            const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+            if (rows && rows.length > 0) {
+              combinedRows = combinedRows.concat(rows);
+            }
           });
-          if (bestRows.length === 0) {
+          if (combinedRows.length === 0) {
             showToast('File Excel không có dòng dữ liệu nào!', 'error');
             return;
           }
-          rawExcelFileName = file.name;
-          rawExcelRows = bestRows;
-          rawExcelHeaders = Object.keys(bestRows[0]);
-          autoParseExcelRows();
+          initExcelPreview(combinedRows, rawExcelFileName);
         } catch (err) {
           console.error(err);
-          showToast('Lỗi đọc file Excel! Hãy kiểm tra lại định dạng file.', 'error');
+          showToast('Lỗi đọc file Excel! Hãy kiểm tra định dạng.', 'error');
         }
       };
       reader.readAsArrayBuffer(file);
-    }
+      event.target.value = '';
+    };
 
     window.openPasteExcelModal = function() {
       document.getElementById('paste-excel-textarea').value = '';
       document.getElementById('paste-modal').classList.remove('hidden');
     };
+
     window.closePasteExcelModal = function() {
       document.getElementById('paste-modal').classList.add('hidden');
     };
+
     window.processPastedExcelText = function() {
-      const txt = (document.getElementById('paste-excel-textarea')?.value || '').trim();
-      if (!txt) return;
-      const wb = XLSX.read(txt, { type: 'string' });
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
-      if (rows.length === 0) {
-        showToast('Không đọc được dòng nào từ dữ liệu đã dán!', 'error');
+      const txt = (document.getElementById('paste-excel-textarea').value || '').trim();
+      if (!txt) {
+        showToast('Bạn chưa dán dữ liệu!', 'warning');
         return;
       }
-      rawExcelFileName = 'Du_lieu_dan_Excel';
-      rawExcelRows = rows;
-      rawExcelHeaders = Object.keys(rows[0]);
-      closePasteExcelModal();
-      autoParseExcelRows();
+      try {
+        const wb = XLSX.read(txt, { type: 'string' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+        if (!rows || rows.length === 0) {
+          showToast('Không đọc được bảng dữ liệu đã dán!', 'error');
+          return;
+        }
+        closePasteExcelModal();
+        initExcelPreview(rows, 'Dán trực tiếp từ Excel');
+      } catch (e) {
+        showToast('Lỗi phân tích dữ liệu dán!', 'error');
+      }
     };
 
-    function guessColumnsFromHeaders(headers) {
-      const lower = headers.map((h) => h.toLowerCase().trim());
+    function detectColumnNames(headers) {
+      const low = headers.map((h) => String(h).toLowerCase().trim());
       const find = (keys) => {
-        const i = lower.findIndex((h) => keys.some((k) => h === k || h.includes(k)));
-        return i >= 0 ? headers[i] : '';
+        const idx = low.findIndex((h) => keys.some((k) => h === k || h.includes(k)));
+        return idx >= 0 ? headers[idx] : '';
       };
       return {
-        storeId: find(['store id', 'store code', 'mã ch', 'ma ch', 'mã cửa hàng', 'shop code', 'customer code', 'store']),
-        storeName: find(['store name', 'tên ch', 'ten ch', 'tên cửa hàng', 'shop name', 'customer name']),
-        typeOrder: find(['type', 'loại', 'loai', 'mặt hàng', 'mat hang', 'group', 'category', 'order type', 'item group']),
-        doNo: find(['do no', 'do', 'mã do', 'so phieu', 'số phiếu', 'order no', 'document']),
-        trip: find(['trip', 'chuyến', 'chuyen', 'route', 'tuyến']),
-        qty: find(['qty', 'quantity', 'số lượng', 'so luong', 'sl', 'box', 'thùng', 'pcs'])
+        storeId: find(['store id', 'store_id', 'mã ch', 'ma ch', 'store code', 'shop code', 'customer code', 'store']),
+        storeName: find(['store name', 'tên cửa hàng', 'ten cua hang', 'tên ch', 'customer name', 'shop name']),
+        typeOrder: find(['type', 'loại', 'mặt hàng', 'nhóm hàng', 'category', 'order type', 'item group', 'division']),
+        doNo: find(['do', 'số phiếu', 'order no', 'delivery', 'outbound', 'so']),
+        trip: find(['trip', 'chuyến', 'route', 'xe', 'wave']),
+        qty: find(['qty', 'quantity', 'số lượng', 'sl', 'box', 'ctn', 'pcs'])
       };
     }
 
-    function normalizeTypeLabel(rawType) {
-      const s = String(rawType || '').trim();
-      const u = s.toUpperCase();
-      if (!s) return 'Khác';
-      if (u.includes('GIFT') || u.includes('QUÀ')) return 'Gift';
-      if (u.includes('BAG') || u.includes('TÚI') || u.includes('TUI') || u.includes('RÁC') || u.includes('STORE USE') || u === 'SU') return 'Túi rác';
-      if (u.includes('UNI') || u.includes('ĐỒNG PHỤC')) return 'Uniform';
-      if (u.includes('POSM') || u.includes('TRƯNG BÀY')) return 'Trưng bày';
-      if (u.includes('NORMAL') || u.includes('THƯỜNG')) return 'Normal';
-      return s;
+    function initExcelPreview(rows, fileName) {
+      rawExcelRows = rows;
+      rawExcelHeaders = Object.keys(rows[0] || {});
+      rawExcelFileName = fileName;
+
+      const cols = detectColumnNames(rawExcelHeaders);
+      populateMapperSelects(cols);
+      buildParsedRecordsFromMapping(cols);
     }
 
-    function autoParseExcelRows(customMap = null) {
-      const cols = customMap || guessColumnsFromHeaders(rawExcelHeaders);
-      if (!cols.storeId) {
-        openColumnMapperModal();
-        showToast('Vui lòng chọn cột Mã Cửa Hàng (Store ID)!', 'warning');
-        return;
-      }
-
-      const records = [];
-      rawExcelRows.forEach((row) => {
-        const sid = String(row[cols.storeId] || '').trim();
-        if (!sid) return;
-        const sname = cols.storeName ? String(row[cols.storeName] || sid).trim() : sid;
-        const rawTp = cols.typeOrder ? row[cols.typeOrder] : '';
-        const typeOrder = normalizeTypeLabel(rawTp);
-        const doNo = cols.doNo ? String(row[cols.doNo] || '').trim() : '';
-        const trip = cols.trip ? String(row[cols.trip] || '').trim() : '';
-        const qty = cols.qty ? (parseFloat(String(row[cols.qty] || '1').replace(/,/g, '')) || 1) : 1;
-        const rowStr = JSON.stringify(row).toUpperCase();
-        const isD0 = rowStr.includes('D+0') || rowStr.includes('GẤP');
-
-        records.push({ storeId: sid, storeName: sname, typeOrder, doNo, trip, qty, isD0 });
+    function populateMapperSelects(cols) {
+      const ids = [
+        ['map-col-storeid', cols.storeId, false],
+        ['map-col-storename', cols.storeName, true],
+        ['map-col-type', cols.typeOrder, true],
+        ['map-col-do', cols.doNo, true],
+        ['map-col-trip', cols.trip, true],
+        ['map-col-qty', cols.qty, true]
+      ];
+      ids.forEach(([elId, selectedVal, allowEmpty]) => {
+        const sel = document.getElementById(elId);
+        if (!sel) return;
+        sel.innerHTML = allowEmpty ? '<option value="">-- Tự động / Bỏ qua --</option>' : '';
+        rawExcelHeaders.forEach((h) => {
+          const opt = document.createElement('option');
+          opt.value = h;
+          opt.textContent = h;
+          sel.appendChild(opt);
+        });
+        if (selectedVal) sel.value = selectedVal;
       });
-
-      parsedExcelRecords = records;
-
-      // Mặc định tích chọn tất cả ngoại trừ Normal
-      const allTypes = Array.from(new Set(records.map((r) => r.typeOrder)));
-      selectedImportTypes = new Set(allTypes.filter((tp) => tp.toUpperCase() !== 'NORMAL'));
-      if (selectedImportTypes.size === 0) allTypes.forEach((tp) => selectedImportTypes.add(tp));
-
-      renderExcelPreviewPanel();
     }
-
-    function renderExcelPreviewPanel() {
-      const panel = document.getElementById('excel-preview-panel');
-      const title = document.getElementById('excel-preview-title');
-      const chips = document.getElementById('excel-type-chips');
-      if (!panel || !title || !chips) return;
-
-      const countByType = {};
-      parsedExcelRecords.forEach((r) => {
-        countByType[r.typeOrder] = (countByType[r.typeOrder] || 0) + 1;
-      });
-
-      const types = Object.keys(countByType);
-      title.textContent = `File "${rawExcelFileName}": Đã đọc ${parsedExcelRecords.length} dòng DO`;
-
-      chips.innerHTML = types.map((tp) => {
-        const checked = selectedImportTypes.has(tp);
-        return `
-        <button type="button" onclick="toggleImportTypeChip('${escapeAttr(tp)}')" class="p-3 rounded-2xl border-2 text-left transition ${checked ? 'bg-white border-emerald-500 shadow-xs' : 'bg-slate-100/70 border-slate-200 opacity-60'}">
-          <div class="flex items-center justify-between text-xs font-black ${checked ? 'text-emerald-700' : 'text-slate-500'}">
-            <span>${escapeHtml(tp)}</span>
-            <span>${checked ? '✓' : '○'}</span>
-          </div>
-          <div class="text-xl font-black text-slate-900 mt-1">${countByType[tp]}</div>
-        </button>`;
-      }).join('');
-
-      const selectedCount = parsedExcelRecords.filter((r) => selectedImportTypes.has(r.typeOrder)).length;
-      document.getElementById('btn-import-selected').textContent = `⚡ Nạp các loại đơn đã chọn (${selectedCount} dòng)`;
-      document.getElementById('btn-import-all').textContent = `📦 Nạp Toàn bộ đơn (${parsedExcelRecords.length} dòng)`;
-      panel.classList.remove('hidden');
-    }
-
-    window.toggleImportTypeChip = function(tp) {
-      if (selectedImportTypes.has(tp)) selectedImportTypes.delete(tp);
-      else selectedImportTypes.add(tp);
-      renderExcelPreviewPanel();
-    };
-
-    window.selectGiftAndBagOnly = function() {
-      const allTypes = Array.from(new Set(parsedExcelRecords.map((r) => r.typeOrder)));
-      selectedImportTypes = new Set(allTypes.filter((tp) => tp.toUpperCase() !== 'NORMAL'));
-      renderExcelPreviewPanel();
-    };
-
-    window.selectAllImportTypes = function() {
-      const allTypes = Array.from(new Set(parsedExcelRecords.map((r) => r.typeOrder)));
-      selectedImportTypes = new Set(allTypes);
-      renderExcelPreviewPanel();
-    };
-
-    window.closeExcelPreview = function() {
-      document.getElementById('excel-preview-panel')?.classList.add('hidden');
-    };
 
     window.openColumnMapperModal = function() {
-      const guessed = guessColumnsFromHeaders(rawExcelHeaders);
-      const fill = (id, selectedVal, allowEmpty) => {
-        const sel = document.getElementById(id);
-        if (!sel) return;
-        sel.innerHTML = (allowEmpty ? '<option value="">-- Bỏ qua --</option>' : '') +
-          rawExcelHeaders.map((h) => `<option value="${escapeAttr(h)}" ${h === selectedVal ? 'selected' : ''}>${escapeHtml(h)}</option>`).join('');
-      };
-      fill('map-col-storeid', guessed.storeId, false);
-      fill('map-col-storename', guessed.storeName, true);
-      fill('map-col-type', guessed.typeOrder, true);
-      fill('map-col-do', guessed.doNo, true);
-      fill('map-col-trip', guessed.trip, true);
-      fill('map-col-qty', guessed.qty, true);
-      document.getElementById('mapper-modal')?.classList.remove('hidden');
+      document.getElementById('mapper-modal').classList.remove('hidden');
     };
 
     window.closeColumnMapperModal = function() {
-      document.getElementById('mapper-modal')?.classList.add('hidden');
+      document.getElementById('mapper-modal').classList.add('hidden');
     };
 
     window.applyCustomColumnMapping = function() {
-      const customMap = {
+      const cols = {
         storeId: document.getElementById('map-col-storeid').value,
         storeName: document.getElementById('map-col-storename').value,
         typeOrder: document.getElementById('map-col-type').value,
@@ -1825,38 +1843,160 @@ service cloud.firestore {
         qty: document.getElementById('map-col-qty').value
       };
       closeColumnMapperModal();
-      autoParseExcelRows(customMap);
+      buildParsedRecordsFromMapping(cols);
     };
 
-    window.confirmImportParsedRows = async function(onlySelectedTypes) {
-      const rows = onlySelectedTypes
-        ? parsedExcelRecords.filter((r) => selectedImportTypes.has(r.typeOrder))
-        : parsedExcelRecords;
+    function normalizeItemTypeLabel(rawType) {
+      const v = String(rawType || '').trim();
+      if (!v) return 'Gift';
+      const low = v.toLowerCase();
+      if (low.includes('normal') || low === 'dry' || low === 'ambient') return 'Normal';
+      if (low.includes('túi') || low.includes('tui') || low.includes('bag') || low.includes('rác')) return 'Túi rác';
+      if (low.includes('gift') || low.includes('quà') || low.includes('promo')) return 'Gift';
+      if (low.includes('uniform') || low.includes('đồng phục')) return 'Uniform';
+      if (low.includes('trưng bày') || low.includes('posm') || low.includes('display')) return 'Trưng bày';
+      return v;
+    }
 
-      if (rows.length === 0) {
-        showToast('Chưa chọn loại đơn nào để nạp!', 'warning');
+    function buildParsedRecordsFromMapping(cols) {
+      const records = [];
+      rawExcelRows.forEach((row, idx) => {
+        let sId = cols.storeId ? String(row[cols.storeId] || '').trim() : '';
+        let sName = cols.storeName ? String(row[cols.storeName] || '').trim() : '';
+
+        if (!sId && sName) {
+          const m = sName.match(/(VN\d{3,6})/i);
+          sId = m ? m[1].toUpperCase() : sName.slice(0, 12);
+        }
+        if (!sId) return;
+        if (!sName) sName = sId;
+
+        const typeOrder = normalizeItemTypeLabel(cols.typeOrder ? row[cols.typeOrder] : 'Gift');
+        const doNo = cols.doNo ? String(row[cols.doNo] || '').trim() : `DO-${idx + 1}`;
+        const trip = cols.trip ? String(row[cols.trip] || '').trim() : '';
+        const qty = cols.qty ? (parseFloat(String(row[cols.qty] || '1').replace(/,/g, '')) || 1) : 1;
+        const isD0 = trip.toUpperCase().includes('D+0') || trip.toUpperCase().includes('D0');
+
+        records.push({
+          storeId: sId.toUpperCase(),
+          storeName: sName,
+          typeOrder,
+          doNo: doNo || `DO-${idx + 1}`,
+          trip,
+          isD0,
+          qty
+        });
+      });
+
+      parsedExcelRecords = records;
+      if (records.length === 0) {
+        showToast('Không tìm thấy cột Store ID hợp lệ! Hãy bấm "Chọn lại cột".', 'warning');
+        openColumnMapperModal();
         return;
       }
 
-      const mode = document.querySelector('input[name="importMode"]:checked')?.value || 'replace';
-      const isoDate = document.getElementById('import-shift-date')?.value || getTodayInputIso();
-      const [yyyy, mm, dd] = isoDate.split('-');
-      const formattedShiftDate = `${dd}-${mm}-${yyyy}`;
+      // Mặc định tích chọn tất cả loại trừ Normal
+      const allTypes = Array.from(new Set(records.map((r) => r.typeOrder)));
+      selectedImportTypes = new Set(allTypes.filter((tp) => tp.toLowerCase() !== 'normal'));
+      if (selectedImportTypes.size === 0) {
+        selectedImportTypes = new Set(allTypes);
+      }
 
-      if (mode === 'replace' && (currentShift.tasks || []).length > 0) {
+      document.getElementById('excel-preview-title').textContent = `File "${rawExcelFileName}": Đã đọc ${records.length} dòng DO`;
+      document.getElementById('excel-preview-panel').classList.remove('hidden');
+      renderImportTypeChips();
+    }
+
+    function renderImportTypeChips() {
+      const box = document.getElementById('excel-type-chips');
+      if (!box) return;
+      const counts = {};
+      parsedExcelRecords.forEach((r) => {
+        counts[r.typeOrder] = (counts[r.typeOrder] || 0) + 1;
+      });
+
+      const types = Object.keys(counts);
+      box.innerHTML = types.map((tp) => {
+        const checked = selectedImportTypes.has(tp);
+        return `
+          <button type="button" onclick="toggleImportTypeChip('${escapeHtml(tp).replace(/'/g, "\\'")}')" class="p-3 rounded-2xl border-2 text-left transition ${checked ? 'bg-white border-emerald-500 shadow-xs' : 'bg-slate-100/70 border-slate-200 opacity-60'}">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-slate-800 truncate">${escapeHtml(tp)}</span>
+              <span class="text-xs font-black ${checked ? 'text-emerald-600' : 'text-slate-400'}">${checked ? '✓' : '○'}</span>
+            </div>
+            <div class="text-xl font-black text-slate-900 mt-1">${counts[tp]}</div>
+          </button>
+        `;
+      }).join('');
+
+      const selectedCount = parsedExcelRecords.filter((r) => selectedImportTypes.has(r.typeOrder)).length;
+      document.getElementById('btn-import-selected').textContent = `⚡ Nạp các loại đơn đã chọn (${selectedCount} mục)`;
+      document.getElementById('btn-import-all').textContent = `📦 Nạp Toàn bộ đơn (${parsedExcelRecords.length} mục)`;
+    }
+
+    window.toggleImportTypeChip = function(typeName) {
+      if (selectedImportTypes.has(typeName)) {
+        selectedImportTypes.delete(typeName);
+      } else {
+        selectedImportTypes.add(typeName);
+      }
+      renderImportTypeChips();
+    };
+
+    window.selectGiftAndBagOnly = function() {
+      const allTypes = Array.from(new Set(parsedExcelRecords.map((r) => r.typeOrder)));
+      selectedImportTypes = new Set(allTypes.filter((tp) => tp.toLowerCase() !== 'normal'));
+      renderImportTypeChips();
+    };
+
+    window.selectAllImportTypes = function() {
+      const allTypes = Array.from(new Set(parsedExcelRecords.map((r) => r.typeOrder)));
+      selectedImportTypes = new Set(allTypes);
+      renderImportTypeChips();
+    };
+
+    window.closeExcelPreview = function() {
+      document.getElementById('excel-preview-panel').classList.add('hidden');
+      parsedExcelRecords = [];
+    };
+
+    window.confirmImportParsedRows = async function(onlySelectedTypes) {
+      const chosenRows = onlySelectedTypes
+        ? parsedExcelRecords.filter((r) => selectedImportTypes.has(r.typeOrder))
+        : parsedExcelRecords;
+
+      if (chosenRows.length === 0) {
+        showToast('Bạn chưa tích chọn loại đơn nào để nạp!', 'warning');
+        return;
+      }
+
+      const modeEl = document.querySelector('input[name="importMode"]:checked');
+      const mode = modeEl ? modeEl.value : 'replace';
+
+      const dateInput = document.getElementById('import-shift-date').value;
+      let formattedDate = getTodayStrVN();
+      if (dateInput && dateInput.includes('-')) {
+        const [y, m, d] = dateInput.split('-');
+        formattedDate = `${d}-${m}-${y}`;
+      }
+
+      // Tự động sao lưu ca cũ nếu đang có dữ liệu và chọn tạo ca mới
+      if (mode === 'replace' && currentShift.tasks.length > 0) {
         await createCloudBackup(`Tự động sao lưu trước khi nạp ${rawExcelFileName}`);
       }
 
       const taskMap = new Map();
       if (mode === 'merge') {
-        (currentShift.tasks || []).forEach((t) => taskMap.set(t.taskKey, { ...t }));
+        currentShift.tasks.forEach((t) => {
+          taskMap.set(t.taskKey, { ...t, dos: [...t.dos] });
+        });
       }
 
-      rows.forEach((r) => {
-        const key = `${r.storeId}__${r.typeOrder}`;
-        if (!taskMap.has(key)) {
-          taskMap.set(key, {
-            taskKey: key,
+      chosenRows.forEach((r) => {
+        const taskKey = `${r.storeId}__${r.typeOrder}`;
+        if (!taskMap.has(taskKey)) {
+          taskMap.set(taskKey, {
+            taskKey,
             storeId: r.storeId,
             storeName: r.storeName,
             typeOrder: r.typeOrder,
@@ -1871,277 +2011,293 @@ service cloud.firestore {
             photoId: ''
           });
         }
-        const task = taskMap.get(key);
-        task.totalQty += r.qty;
-        if (r.isD0) task.isD0 = true;
-        if (r.trip && !task.trip) task.trip = r.trip;
-        task.dos.push({ doNo: r.doNo || `DO-${task.dos.length + 1}`, qty: r.qty, checked: false });
+        const taskObj = taskMap.get(taskKey);
+        if (r.isD0) taskObj.isD0 = true;
+        if (r.trip && !taskObj.trip) taskObj.trip = r.trip;
+        taskObj.totalQty += r.qty;
+        const existDo = taskObj.dos.find((d) => d.doNo === r.doNo);
+        if (existDo) {
+          existDo.qty += r.qty;
+        } else {
+          taskObj.dos.push({ doNo: r.doNo, qty: r.qty, checked: false });
+        }
       });
 
       currentShift = {
-        shiftDate: formattedShiftDate,
+        shiftDate: formattedDate,
         sourceFile: rawExcelFileName,
         tasks: Array.from(taskMap.values())
       };
 
       closeExcelPreview();
-      refreshAllUI();
-      await persistShiftToCloud();
-      await appendCloudLog('NẠP ĐƠN EXCEL', `${rawExcelFileName} (${currentShift.tasks.length} mặt hàng)`);
+      await persistCurrentShift();
+      await appendCloudLog('NẠP FILE EXCEL', `Đã nạp ${currentShift.tasks.length} mặt hàng từ ${rawExcelFileName}`);
+      refreshAllViews();
       switchMainTab('work');
-      showToast(`Đã nạp ${currentShift.tasks.length} mặt hàng vào ca ngày ${formattedShiftDate}!`);
+      showToast(`Đã nạp thành công ${currentShift.tasks.length} mặt hàng vào ca!`, 'success');
     };
 
     window.loadDemoShiftData = async function() {
       const today = getTodayStrVN();
       currentShift = {
         shiftDate: today,
-        sourceFile: 'Du_Lieu_Mau_GS25.xlsx',
+        sourceFile: 'DuLieu_Mau_GS25.xlsx',
         tasks: [
-          { taskKey: 'VN0251__Gift', storeId: 'VN0251', storeName: 'GS25 Nguyễn Thị Minh Khai', typeOrder: 'Gift', trip: 'T01', isD0: true, totalQty: 12, dos: [{ doNo: 'DO2612001', qty: 7, checked: false }, { doNo: 'DO2612002', qty: 5, checked: false }], done: false, doneBy: '', doneAt: '', note: '', photoId: '' },
-          { taskKey: 'VN0251__Túi rác', storeId: 'VN0251', storeName: 'GS25 Nguyễn Thị Minh Khai', typeOrder: 'Túi rác', trip: 'T01', isD0: true, totalQty: 6, dos: [{ doNo: 'DO2612003', qty: 6, checked: false }], done: false, doneBy: '', doneAt: '', note: '', photoId: '' },
-          { taskKey: 'VN0156__Gift', storeId: 'VN0156', storeName: 'GS25 Lê Văn Sỹ Q3', typeOrder: 'Gift', trip: 'T02', isD0: false, totalQty: 15, dos: [{ doNo: 'DO2612004', qty: 15, checked: false }], done: false, doneBy: '', doneAt: '', note: '', photoId: '' },
-          { taskKey: 'VN0169__Uniform', storeId: 'VN0169', storeName: 'GS25 Hàm Nghi Q1', typeOrder: 'Uniform', trip: 'T03', isD0: false, totalQty: 4, dos: [{ doNo: 'DO2612005', qty: 4, checked: false }], done: false, doneBy: '', doneAt: '', note: '', photoId: '' }
+          {
+            taskKey: 'VN0251__Gift',
+            storeId: 'VN0251',
+            storeName: 'GS25 Nguyễn Thị Minh Khai Q1',
+            typeOrder: 'Gift',
+            trip: 'TRIP 23 (D+0)',
+            isD0: true,
+            totalQty: 5,
+            dos: [{ doNo: 'DO261212001', qty: 3, checked: false }, { doNo: 'DO261212002', qty: 2, checked: false }],
+            done: false, doneBy: '', doneAt: '', note: '', photoId: ''
+          },
+          {
+            taskKey: 'VN0251__Túi rác',
+            storeId: 'VN0251',
+            storeName: 'GS25 Nguyễn Thị Minh Khai Q1',
+            typeOrder: 'Túi rác',
+            trip: 'TRIP 23',
+            isD0: false,
+            totalQty: 4,
+            dos: [{ doNo: 'DO261212003', qty: 4, checked: false }],
+            done: false, doneBy: '', doneAt: '', note: '', photoId: ''
+          },
+          {
+            taskKey: 'VN0156__Gift',
+            storeId: 'VN0156',
+            storeName: 'GS25 Lê Văn Sỹ Q3',
+            typeOrder: 'Gift',
+            trip: 'TRIP 25',
+            isD0: false,
+            totalQty: 6,
+            dos: [{ doNo: 'DO261212010', qty: 6, checked: false }],
+            done: false, doneBy: '', doneAt: '', note: '', photoId: ''
+          }
         ]
       };
-      refreshAllUI();
-      await persistShiftToCloud();
-      showToast('Đã nạp dữ liệu mẫu GS25! Hãy thử gõ hoặc quét VN0251.');
+      refreshAllViews();
+      await persistCurrentShift();
+      showToast('Đã nạp dữ liệu mẫu thử nghiệm!', 'success');
     };
 
-    // ==================== THƯ VIỆN ẢNH, BÁO CÁO & GOOGLE SHEETS ====================
-    function renderGalleryTab() {
-      const tasks = currentShift.tasks || [];
-      const doneTasks = tasks.filter((t) => t.done);
+    // ==================== TAB TIẾN ĐỘ & ẢNH (LỌC NGÀY & CỬA HÀNG RIÊNG) ====================
+    window.renderGalleryTab = function() {
+      const total = currentShift.tasks.length;
+      const done = currentShift.tasks.filter((t) => t.done).length;
+      const remain = Math.max(0, total - done);
       const allPhotos = Object.values(photosMap);
 
-      document.getElementById('gal-kpi-total').textContent = tasks.length;
-      document.getElementById('gal-kpi-done').textContent = doneTasks.length;
-      document.getElementById('gal-kpi-remain').textContent = tasks.length - doneTasks.length;
+      document.getElementById('gal-kpi-total').textContent = total;
+      document.getElementById('gal-kpi-done').textContent = done;
+      document.getElementById('gal-kpi-remain').textContent = remain;
       document.getElementById('gal-kpi-photos').textContent = allPhotos.length;
 
+      // Cập nhật dropdown Ngày & Cửa hàng riêng
       const dateSel = document.getElementById('gal-filter-date');
       const storeSel = document.getElementById('gal-filter-store');
-      const curDateVal = dateSel.value || 'ALL';
-      const curStoreVal = storeSel.value || 'ALL';
+      const curDate = dateSel.value || 'ALL';
+      const curStore = storeSel.value || 'ALL';
 
-      const dates = Array.from(new Set(allPhotos.map((p) => p.shiftDate).filter(Boolean)));
+      const uniqueDates = Array.from(new Set(allPhotos.map((p) => p.shiftDate).filter(Boolean)));
       dateSel.innerHTML = '<option value="ALL">📅 Tất cả ngày</option>' +
-        dates.map((d) => `<option value="${escapeAttr(d)}" ${d === curDateVal ? 'selected' : ''}>📅 ${escapeHtml(d)}</option>`).join('');
+        uniqueDates.map((d) => `<option value="${escapeHtml(d)}">📅 Ngày ${escapeHtml(d)}</option>`).join('');
+      if (uniqueDates.includes(curDate)) dateSel.value = curDate;
 
-      const stores = Array.from(new Set(allPhotos.map((p) => `${p.storeId}__${p.storeName}`)));
-      storeSel.innerHTML = '<option value="ALL">🏪 Tất cả cửa hàng</option>' +
-        stores.map((s) => {
-          const [sid, sname] = s.split('__');
-          return `<option value="${escapeAttr(sid)}" ${sid === curStoreVal ? 'selected' : ''}>${escapeHtml(sid)} - ${escapeHtml(sname || '')}</option>`;
-        }).join('');
-
-      const fDate = dateSel.value;
-      const fStore = storeSel.value;
-      const filteredPhotos = allPhotos.filter((p) => {
-        if (fDate !== 'ALL' && p.shiftDate !== fDate) return false;
-        if (fStore !== 'ALL' && p.storeId !== fStore) return false;
-        return true;
+      const storePairs = new Map();
+      allPhotos.forEach((p) => {
+        if (p.storeId) storePairs.set(p.storeId, `${p.storeId} · ${p.storeName || p.storeId}`);
       });
+      storeSel.innerHTML = '<option value="ALL">🏪 Tất cả cửa hàng</option>' +
+        Array.from(storePairs.entries()).map(([id, label]) => `<option value="${escapeHtml(id)}">🏪 ${escapeHtml(label)}</option>`).join('');
+      if (storePairs.has(curStore)) storeSel.value = curStore;
+
+      const selectedDate = dateSel.value;
+      const selectedStore = storeSel.value;
+
+      const filteredPhotos = allPhotos
+        .filter((p) => (selectedDate === 'ALL' || p.shiftDate === selectedDate) && (selectedStore === 'ALL' || p.storeId === selectedStore))
+        .sort((a, b) => String(b.id).localeCompare(String(a.id)));
 
       const emptyEl = document.getElementById('gal-photos-empty');
       const gridEl = document.getElementById('gal-photos-grid');
+
       if (filteredPhotos.length === 0) {
         emptyEl.classList.remove('hidden');
         gridEl.innerHTML = '';
         return;
       }
       emptyEl.classList.add('hidden');
+
       gridEl.innerHTML = filteredPhotos.map((p) => `
         <div class="rounded-2xl border border-slate-200 overflow-hidden bg-slate-50 flex flex-col">
-          <img src="${p.dataUrl}" onclick="openLightbox('${p.dataUrl}')" alt="${escapeAttr(p.storeId)}" class="w-full h-48 object-cover bg-black cursor-zoom-in" />
-          <div class="p-3 space-y-1 text-xs">
-            <div class="flex items-center justify-between gap-1">
-              <span class="font-black text-slate-900">${escapeHtml(p.storeId)} · ${escapeHtml(p.typeOrder)}</span>
-              <span class="text-[10px] font-bold text-slate-500">${escapeHtml(p.shiftDate || '')}</span>
+          <div onclick="openLightboxPhoto('${p.id}')" class="aspect-video bg-black cursor-zoom-in overflow-hidden">
+            <img src="${p.dataUrl}" alt="${escapeHtml(p.storeId)}" class="w-full h-full object-cover hover:scale-105 transition" />
+          </div>
+          <div class="p-3 space-y-1 text-xs flex-1 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-1">
+                <span class="font-black text-slate-900">${escapeHtml(p.storeId)} · ${escapeHtml(p.typeOrder || '')}</span>
+                <span class="text-[10px] font-bold text-slate-500">${escapeHtml(p.shiftDate || '')}</span>
+              </div>
+              <div class="text-slate-600 font-bold truncate">${escapeHtml(p.storeName || '')}</div>
+              <div class="text-[11px] text-emerald-700 font-semibold mt-1">👷 ${escapeHtml(p.staffName || '')} · ${escapeHtml(p.capturedAt || '')}</div>
             </div>
-            <div class="text-slate-600 truncate">${escapeHtml(p.storeName || '')}</div>
-            <div class="text-[11px] font-bold text-emerald-700">NV: ${escapeHtml(p.staffName || '')} · ${escapeHtml(p.capturedAt || '')}</div>
+            <div class="pt-2 flex justify-end">
+              <a href="${p.dataUrl}" download="${escapeHtml(p.storeId)}_${escapeHtml(p.typeOrder || 'Check')}_${escapeHtml(p.shiftDate || '')}.jpg" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-extrabold">
+                ⬇️ Tải ảnh
+              </a>
+            </div>
           </div>
         </div>
       `).join('');
-    }
+    };
 
-    window.openLightbox = function(src) {
-      document.getElementById('lightbox-img').src = src;
+    window.openLightboxPhoto = function(photoId) {
+      const p = photosMap[photoId];
+      if (!p || !p.dataUrl) return;
+      document.getElementById('lightbox-img').src = p.dataUrl;
       document.getElementById('lightbox-modal').classList.remove('hidden');
     };
 
-    window.exportExcelReport = function() {
-      const tasks = currentShift.tasks || [];
-      if (tasks.length === 0) {
-        showToast('Chưa có dữ liệu để xuất Excel!', 'warning');
-        return;
+    // ==================== ĐẨY GOOGLE SHEETS & DRIVE ====================
+    const GOOGLE_APPS_SCRIPT_TEMPLATE = `function doPost(e) {
+  try {
+    var payload = JSON.parse(e.postData.contents);
+    var rows = payload.rows || [];
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    // 1. Tạo hoặc tìm thư mục gốc trên Google Drive
+    var rootFolderName = 'WH_GS25_CheckPhotos';
+    var rootFolders = DriveApp.getFoldersByName(rootFolderName);
+    var rootFolder = rootFolders.hasNext() ? rootFolders.next() : DriveApp.createFolder(rootFolderName);
+
+    rows.forEach(function(r) {
+      var shiftDate = r.shiftDate || Utilities.formatDate(new Date(), 'GMT+7', 'dd-MM-yyyy');
+
+      // 2. Tạo thư mục con theo từng ngày bên trong WH_GS25_CheckPhotos
+      var dayFolders = rootFolder.getFoldersByName(shiftDate);
+      var dayFolder = dayFolders.hasNext() ? dayFolders.next() : rootFolder.createFolder(shiftDate);
+
+      // 3. Tạo hoặc mở tab ngày trên Google Sheets
+      var sheet = ss.getSheetByName(shiftDate);
+      if (!sheet) {
+        sheet = ss.insertSheet(shiftDate);
+        sheet.appendRow(['Ngày làm', 'Giờ làm', 'Store ID', 'Tên Cửa Hàng', 'Mặt Hàng', 'Số DO', 'Tổng SL', 'Trạng Thái', 'Nhân Viên', 'Ghi Chú', 'Hình Ảnh Check', 'Link Ảnh Gốc']);
+        sheet.getRange(1, 1, 1, 12).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
+        sheet.setColumnWidth(4, 240);
+        sheet.setColumnWidth(11, 180);
       }
-      const rows = tasks.map((t, idx) => ({
-        'STT': idx + 1,
-        'Ngày Làm': currentShift.shiftDate,
-        'Store ID': t.storeId,
-        'Tên Cửa Hàng': t.storeName,
-        'Mặt Hàng': t.typeOrder,
-        'Trip': t.trip || '',
-        'Số DO': (t.dos || []).length,
-        'Tổng SL': t.totalQty,
-        'Trạng Thái': t.done ? 'Hoàn thành' : 'Chưa xong',
-        'NV Thực Hiện': t.doneBy || '',
-        'Giờ Hoàn Tất': t.doneAt || '',
-        'Ghi Chú': t.note || '',
-        'Ảnh Check': t.photoId ? 'Có ảnh' : 'Không ảnh'
-      }));
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, currentShift.shiftDate || 'BaoCao_GS25');
-      XLSX.writeFile(wb, `BaoCao_WH_GS25_${currentShift.shiftDate}.xlsx`);
-      showToast('Đã xuất file Excel báo cáo!');
-    };
 
-    window.copyZaloSummary = function() {
-      const tasks = currentShift.tasks || [];
-      if (tasks.length === 0) {
-        showToast('Chưa có dữ liệu để tạo báo cáo!', 'warning');
-        return;
+      var imageFormula = '';
+      var driveUrl = '';
+
+      if (r.photoBase64 && r.photoBase64.indexOf('base64,') > -1) {
+        var base64Data = r.photoBase64.split('base64,')[1];
+        var blob = Utilities.newBlob(Utilities.base64Decode(base64Data), 'image/jpeg');
+        var cleanStoreName = (r.storeName || '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 28);
+        var cleanTime = (r.doneTime || '').replace(/:/g, 'h');
+        var fileName = (r.storeId || 'STORE') + '_' + cleanStoreName + '_' + (r.typeOrder || 'ITEM') + '_' + shiftDate + (cleanTime ? '_' + cleanTime : '') + '.jpg';
+        blob.setName(fileName);
+
+        var file = dayFolder.createFile(blob);
+        file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+        file.setDescription('Store: ' + r.storeId + ' - ' + r.storeName + ' | Mặt hàng: ' + r.typeOrder + ' | Ngày: ' + shiftDate);
+        var fileId = file.getId();
+        driveUrl = 'https://drive.google.com/file/d/' + fileId + '/view';
+        imageFormula = '=IMAGE("https://drive.google.com/uc?export=view&id=' + fileId + '")';
       }
-      const done = tasks.filter((t) => t.done);
-      const remain = tasks.filter((t) => !t.done);
-      let txt = `📦 BÁO CÁO TIẾN ĐỘ GIFT / STORE USE GS25\n`;
-      txt += `📅 Ngày: ${currentShift.shiftDate} | NV: ${currentStaffName}\n`;
-      txt += `✅ Hoàn tất: ${done.length}/${tasks.length} mặt hàng (Còn lại: ${remain.length})\n`;
-      if (remain.length > 0) {
-        txt += `\n⏳ CÁC MỤC CHƯA XONG (${remain.length}):\n`;
-        remain.slice(0, 25).forEach((t) => {
-          txt += `• ${t.storeId} (${t.typeOrder}) - ${t.storeName}\n`;
-        });
-      }
-      copyTextToClipboard(txt, 'Đã copy báo cáo Zalo!');
-    };
 
-    // ==================== ĐẨY GOOGLE SHEETS & APPS SCRIPT ====================
-    const APPS_SCRIPT_TEMPLATE = `function doGet(e) {
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, msg: 'WH_GS25 Ready' }))
-    .setMimeType(ContentService.MimeType.JSON);
-}
+      sheet.appendRow([
+        shiftDate,
+        r.doneTime || '',
+        r.storeId || '',
+        r.storeName || '',
+        r.typeOrder || '',
+        r.doCount || 0,
+        r.totalQty || 0,
+        r.status || '',
+        r.staffName || '',
+        r.note || '',
+        imageFormula,
+        driveUrl
+      ]);
 
-function doPost(e) {
-  var data = JSON.parse(e.postData.contents);
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var rawTitle = (data.shiftDate || 'LichSu_WH').replace(/[\\\\\\/\\?\\*\\[\\]:]/g, '-');
-  var sheet = ss.getSheetByName(rawTitle) || ss.insertSheet(rawTitle);
+      var lastRow = sheet.getLastRow();
+      sheet.setRowHeight(lastRow, imageFormula ? 120 : 28);
+      sheet.getRange(lastRow, 1, 1, 12).setVerticalAlignment('middle');
+    });
 
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(['Ngày Làm', 'Giờ Làm', 'Store ID', 'Tên Cửa Hàng', 'Mặt Hàng', 'Trip', 'Tổng SL', 'Trạng Thái', 'NV Thực Hiện', 'Ghi Chú', 'Hình Ảnh Check', 'Link Ảnh Gốc']);
-    sheet.getRange(1, 1, 1, 12).setFontWeight('bold').setBackground('#0f172a').setFontColor('#ffffff');
-    sheet.setFrozenRows(1);
-    sheet.setColumnWidth(4, 220);
-    sheet.setColumnWidth(11, 180);
+    return ContentService.createTextOutput(JSON.stringify({ status: 'ok', count: rows.length }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ status: 'error', message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
   }
-
-  var rootFolders = DriveApp.getFoldersByName('WH_GS25_CheckPhotos');
-  var rootFolder = rootFolders.hasNext() ? rootFolders.next() : DriveApp.createFolder('WH_GS25_CheckPhotos');
-  var dayFolders = rootFolder.getFoldersByName(rawTitle);
-  var dayFolder = dayFolders.hasNext() ? dayFolders.next() : rootFolder.createFolder(rawTitle);
-
-  var rows = data.rows || [];
-  rows.forEach(function(r) {
-    var imgFormula = '';
-    var driveUrl = '';
-    if (r.photoBase64 && r.photoBase64.indexOf('base64,') > -1) {
-      var base64Data = r.photoBase64.split('base64,')[1];
-      var safeStore = (r.storeName || '').replace(/[^a-zA-Z0-9\\u00C0-\\u1EF9]/g, '-').slice(0, 25);
-      var safeType = (r.typeOrder || '').replace(/[^a-zA-Z0-9\\u00C0-\\u1EF9]/g, '-');
-      var fileName = (r.storeId || 'CH') + '_' + safeStore + '_' + safeType + '_' + rawTitle + '.jpg';
-      var blob = Utilities.newBlob(Utilities.base64Decode(base64Data), 'image/jpeg', fileName);
-      var file = dayFolder.createFile(blob);
-      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-      var fileId = file.getId();
-      driveUrl = 'https://drive.google.com/file/d/' + fileId + '/view';
-      imgFormula = '=IMAGE("https://drive.google.com/uc?export=view&id=' + fileId + '")';
-    }
-
-    sheet.appendRow([
-      r.shiftDate || rawTitle,
-      r.doneAt || '',
-      r.storeId || '',
-      r.storeName || '',
-      r.typeOrder || '',
-      r.trip || '',
-      r.totalQty || 0,
-      r.statusText || '',
-      r.doneBy || '',
-      r.note || '',
-      imgFormula,
-      driveUrl
-    ]);
-    var lastRow = sheet.getLastRow();
-    if (imgFormula) sheet.setRowHeight(lastRow, 110);
-    sheet.getRange(lastRow, 1, 1, 12).setVerticalAlignment('middle');
-  });
-
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, count: rows.length }))
-    .setMimeType(ContentService.MimeType.JSON);
 }`;
 
     window.openGoogleSheetModal = function() {
-      document.getElementById('apps-script-code-box').textContent = APPS_SCRIPT_TEMPLATE;
+      document.getElementById('apps-script-code-box').textContent = GOOGLE_APPS_SCRIPT_TEMPLATE;
       document.getElementById('gsheet-webapp-url').value = savedGsheetWebAppUrl;
       document.getElementById('gsheet-modal').classList.remove('hidden');
     };
+
     window.closeGoogleSheetModal = function() {
       document.getElementById('gsheet-modal').classList.add('hidden');
     };
+
     window.copyAppsScriptCode = function() {
-      copyTextToClipboard(APPS_SCRIPT_TEMPLATE, 'Đã copy mã Apps Script!');
+      copyTextToClipboard(GOOGLE_APPS_SCRIPT_TEMPLATE, 'Đã copy mã Google Apps Script!');
     };
 
     window.pushDataToGoogleSheet = async function() {
-      let url = (document.getElementById('gsheet-webapp-url')?.value || '').trim();
-      if (!url || !url.includes('script.google.com')) {
-        showToast('Vui lòng dán đúng link Web App Apps Script (dạng .../exec)!', 'warning');
+      const url = (document.getElementById('gsheet-webapp-url').value || '').trim();
+      if (!url || !url.startsWith('http')) {
+        showToast('Vui lòng dán đường link Web App Google Apps Script (.../exec)!', 'warning');
         return;
       }
-      // Tự động làm sạch /u/1/ nếu người dùng lỡ dán dính
-      url = url.replace(/\/macros\/u\/\d+\/s\//, '/macros/s/');
-      document.getElementById('gsheet-webapp-url').value = url;
       savedGsheetWebAppUrl = url;
+      try { localStorage.setItem('wh_gs25_gsheet_url', url); } catch (e) {}
 
-      const tasks = currentShift.tasks || [];
-      if (tasks.length === 0) {
-        showToast('Ca hiện tại chưa có dữ liệu để gửi!', 'warning');
+      if (currentShift.tasks.length === 0) {
+        showToast('Chưa có dữ liệu đơn hàng để đẩy!', 'warning');
         return;
       }
 
       const btn = document.getElementById('btn-push-gsheet');
       btn.disabled = true;
-      btn.textContent = '⏳ Đang gửi dữ liệu & ảnh...';
+      btn.textContent = '⏳ Đang gửi dữ liệu & hình ảnh...';
 
-      try {
-        const rows = tasks.map((t) => ({
+      const rows = currentShift.tasks.map((t) => {
+        const photoObj = (t.photoId && photosMap[t.photoId]) ? photosMap[t.photoId] : null;
+        const doneTimeOnly = t.doneAt ? t.doneAt.split(' ')[0] : getNowTimeStrVN();
+        return {
           shiftDate: currentShift.shiftDate,
-          doneAt: t.doneAt || '',
+          doneTime: doneTimeOnly,
           storeId: t.storeId,
           storeName: t.storeName,
           typeOrder: t.typeOrder,
-          trip: t.trip || '',
+          doCount: t.dos.length,
           totalQty: t.totalQty,
-          statusText: t.done ? 'Hoàn thành' : 'Chưa xong',
-          doneBy: t.doneBy || '',
+          status: t.done ? 'Đã hoàn tất' : 'Chưa xong',
+          staffName: t.doneBy || currentStaffName,
           note: t.note || '',
-          photoBase64: (t.photoId && photosMap[t.photoId]) ? photosMap[t.photoId].dataUrl : ''
-        }));
+          photoBase64: photoObj ? photoObj.dataUrl : ''
+        };
+      });
 
+      try {
         await fetch(url, {
           method: 'POST',
           mode: 'no-cors',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ shiftDate: currentShift.shiftDate, rows })
+          body: JSON.stringify({ rows })
         });
-
-        await appendCloudLog('ĐẨY GOOGLE SHEETS', `Đã gửi ${rows.length} dòng sang Google Sheets`);
-        showToast(`🚀 Đã gửi ${rows.length} dòng kèm ảnh sang Google Sheets!`);
+        await appendCloudLog('ĐẨY GOOGLE SHEETS', `Đã xuất ${rows.length} dòng kèm ảnh sang Google Sheets`);
+        showToast(`Đã gửi ${rows.length} dòng kèm ảnh sang Google Sheets!`, 'success');
+        closeGoogleSheetModal();
       } catch (err) {
         console.error(err);
         showToast('Lỗi kết nối tới Google Apps Script!', 'error');
@@ -2151,72 +2307,123 @@ function doPost(e) {
       }
     };
 
-    // ==================== SAO LƯU, KHÔI PHỤC & XÓA SAO LƯU ====================
+    window.exportExcelReport = function() {
+      if (currentShift.tasks.length === 0) {
+        showToast('Chưa có dữ liệu để xuất Excel!', 'warning');
+        return;
+      }
+      const rows = currentShift.tasks.map((t, idx) => ({
+        'STT': idx + 1,
+        'Ngày làm': currentShift.shiftDate,
+        'Store ID': t.storeId,
+        'Tên Cửa Hàng': t.storeName,
+        'Mặt Hàng': t.typeOrder,
+        'Trip': t.trip,
+        'Số DO': t.dos.length,
+        'Tổng SL': t.totalQty,
+        'Trạng Thái': t.done ? 'Đã hoàn tất' : 'Chưa xong',
+        'Nhân Viên': t.doneBy || '',
+        'Giờ Hoàn Tất': t.doneAt || '',
+        'Ghi Chú': t.note || '',
+        'Ảnh Check': t.photoId ? 'Có ảnh' : 'Không'
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'BaoCao_GS25');
+      XLSX.writeFile(wb, `WH_GS25_${currentShift.shiftDate}.xlsx`);
+      showToast('Đã xuất file Excel báo cáo!', 'success');
+    };
+
+    window.copyZaloSummary = function() {
+      const total = currentShift.tasks.length;
+      const done = currentShift.tasks.filter((t) => t.done).length;
+      const pending = currentShift.tasks.filter((t) => !t.done);
+      let msg = `📦 BÁO CÁO SOẠN HÀNG GIFT / STORE USE GS25\n📅 Ngày ca: ${currentShift.shiftDate}\n✅ Tiến độ: ${done}/${total} mặt hàng hoàn tất\n`;
+      if (pending.length > 0) {
+        msg += `\n⏳ CÒN CHƯA XONG (${pending.length} mục):\n`;
+        pending.slice(0, 20).forEach((t) => {
+          msg += `• ${t.storeId} (${t.typeOrder}) - ${t.storeName}\n`;
+        });
+      }
+      copyTextToClipboard(msg, 'Đã copy báo cáo Zalo!');
+    };
+
+    // ==================== SAO LƯU & XÓA SAO LƯU ====================
     window.createCloudBackup = async function(label) {
-      const now = new Date();
-      const timeStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')} ${getTodayStrVN()}`;
-      const payload = {
+      if (currentShift.tasks.length === 0) {
+        showToast('Ca hiện tại chưa có đơn hàng để sao lưu!', 'warning');
+        return;
+      }
+      const backupRecord = {
         label: label || 'Sao lưu thủ công',
-        staffName: currentStaffName,
-        timeStr,
-        createdAtMs: Date.now(),
         shiftDate: currentShift.shiftDate,
         sourceFile: currentShift.sourceFile,
-        tasks: currentShift.tasks || []
+        itemCount: currentShift.tasks.length,
+        createdBy: currentStaffName,
+        timeStr: `${getNowTimeStrVN()} ${getTodayStrVN()}`,
+        createdAtMs: Date.now(),
+        payloadJson: JSON.stringify(currentShift)
       };
 
-      if (fbDb && fbUser) {
-        try {
-          await addDoc(collection(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_backups'), payload);
-          showToast('☁️ Đã lưu bản sao lưu lên đám mây!');
-        } catch (err) {
-          console.error(err);
-          showToast('Lỗi lưu sao lưu lên Firebase!', 'error');
-        }
-      } else {
-        backupsList.unshift({ id: `local_${Date.now()}`, ...payload });
+      if (!isCloudOnline || !fbDb || !fbUser) {
+        backupsList.unshift({ id: 'LOCAL_' + Date.now(), ...backupRecord });
         renderBackupsAndLogs();
-        showToast('Đã tạo bản sao lưu cục bộ!');
+        showToast('Đã lưu bản sao lưu cục bộ!', 'success');
+        return;
+      }
+
+      try {
+        const col = collection(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_backups');
+        await addDoc(col, backupRecord);
+        await appendCloudLog('SAO LƯU DỮ LIỆU', `${backupRecord.label} (${backupRecord.itemCount} mục)`);
+        showToast('Đã sao lưu ca lên đám mây!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Lỗi tạo bản sao lưu trên Firebase!', 'error');
       }
     };
 
-    window.restoreBackupById = async function(backupId) {
-      const bk = backupsList.find((b) => b.id === backupId);
-      if (!bk) return;
-      currentShift = normalizeShiftPayload(bk);
-      refreshAllUI();
-      await persistShiftToCloud();
-      await appendCloudLog('KHÔI PHỤC SAO LƯU', bk.label || bk.sourceFile || backupId);
-      switchMainTab('work');
-      showToast('Đã khôi phục dữ liệu ca thành công!');
+    window.restoreCloudBackup = async function(backupId) {
+      const b = backupsList.find((x) => x.id === backupId);
+      if (!b) return;
+      try {
+        const raw = b.payloadJson ? JSON.parse(b.payloadJson) : b;
+        currentShift = normalizeShiftPayload(raw);
+        refreshAllViews();
+        await persistCurrentShift();
+        await appendCloudLog('KHÔI PHỤC SAO LƯU', `Khôi phục bản "${b.label}" (${currentShift.tasks.length} mục)`);
+        switchMainTab('work');
+        showToast(`Đã khôi phục ${currentShift.tasks.length} mục từ bản sao lưu!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Lỗi đọc dữ liệu sao lưu!', 'error');
+      }
     };
 
     window.handleDeleteSingleBackup = async function(backupId) {
       if (confirmDeleteSingleId !== backupId) {
         confirmDeleteSingleId = backupId;
         renderBackupsAndLogs();
-        setTimeout(() => {
-          if (confirmDeleteSingleId === backupId) {
-            confirmDeleteSingleId = null;
-            renderBackupsAndLogs();
-          }
-        }, 4000);
+        showToast('Bấm "Xác nhận xóa" lần nữa để xóa bản sao lưu này!', 'warning');
         return;
       }
       confirmDeleteSingleId = null;
-      if (fbDb && fbUser && !backupId.startsWith('local_')) {
-        try {
-          await deleteDoc(doc(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_backups', backupId));
-          await appendCloudLog('XÓA BẢN SAO LƯU', backupId);
-          showToast('🗑️ Đã xóa bản sao lưu!');
-        } catch (err) {
-          console.error(err);
-          showToast('Firebase chặn xóa wh_backups! Hãy cập nhật Rules trong tab Cài đặt.', 'error');
-        }
-      } else {
+
+      if (!isCloudOnline || !fbDb || !fbUser) {
         backupsList = backupsList.filter((b) => b.id !== backupId);
         renderBackupsAndLogs();
-        showToast('🗑️ Đã xóa bản sao lưu!');
+        showToast('Đã xóa bản sao lưu!', 'success');
+        return;
+      }
+
+      try {
+        const bDoc = doc(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_backups', backupId);
+        await deleteDoc(bDoc);
+        await appendCloudLog('XÓA BẢN SAO LƯU', `Đã xóa bản sao lưu ${backupId}`);
+        showToast('Đã xóa bản sao lưu thành công!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Firebase đang chặn xóa wh_backups! Hãy vào tab Cài đặt -> Copy mã Rules mới và Publish trên Firebase 1 lần.', 'error');
       }
     };
 
@@ -2225,178 +2432,178 @@ function doPost(e) {
       if (!confirmDeleteAllStep) {
         confirmDeleteAllStep = true;
         if (btn) btn.textContent = '⚠️ Bấm lần nữa để XÓA HẾT';
+        showToast('Bấm thêm 1 lần nữa để xác nhận xóa toàn bộ bản sao lưu!', 'warning');
         setTimeout(() => {
           confirmDeleteAllStep = false;
           if (btn) btn.textContent = '🗑️ Xóa tất cả sao lưu';
-        }, 4000);
+        }, 5000);
         return;
       }
       confirmDeleteAllStep = false;
       if (btn) btn.textContent = '🗑️ Xóa tất cả sao lưu';
 
-      if (fbDb && fbUser) {
-        try {
-          const snap = await getDocs(collection(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_backups'));
-          const promises = [];
-          snap.forEach((d) => promises.push(deleteDoc(doc(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_backups', d.id))));
-          await Promise.all(promises);
-          await appendCloudLog('XÓA TẤT CẢ SAO LƯU', `Đã dọn ${promises.length} bản sao lưu`);
-          showToast('🗑️ Đã xóa sạch toàn bộ bản sao lưu!');
-        } catch (err) {
-          console.error(err);
-          showToast('Firebase chặn xóa! Hãy copy Rules mới trong tab Cài đặt và Publish trên Firebase.', 'error');
-        }
-      } else {
+      if (!isCloudOnline || !fbDb || !fbUser) {
         backupsList = [];
         renderBackupsAndLogs();
-        showToast('🗑️ Đã xóa sạch toàn bộ bản sao lưu!');
+        showToast('Đã xóa toàn bộ bản sao lưu!', 'success');
+        return;
+      }
+
+      try {
+        const col = collection(fbDb, 'artifacts', APP_ID, 'public', 'data', 'wh_backups');
+        const snap = await getDocs(col);
+        const promises = [];
+        snap.forEach((d) => promises.push(deleteDoc(d.ref)));
+        await Promise.all(promises);
+        await appendCloudLog('XÓA TẤT CẢ SAO LƯU', `Đã xóa ${promises.length} bản sao lưu`);
+        showToast('Đã xóa sạch toàn bộ bản sao lưu!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Firebase đang chặn xóa wh_backups! Hãy vào tab Cài đặt -> Copy mã Rules mới và Publish trên Firebase 1 lần.', 'error');
       }
     };
-
-    function renderBackupsAndLogs() {
-      const bkEl = document.getElementById('backups-list');
-      if (bkEl) {
-        if (backupsList.length === 0) {
-          bkEl.innerHTML = `<div class="p-4 rounded-2xl bg-slate-50 text-center text-xs text-slate-400">Chưa có bản sao lưu nào.</div>`;
-        } else {
-          bkEl.innerHTML = backupsList.map((b) => {
-            const count = Array.isArray(b.tasks) ? b.tasks.length : (Array.isArray(b.stores) ? b.stores.length : 0);
-            const isConfirming = confirmDeleteSingleId === b.id;
-            return `
-            <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
-              <div class="min-w-0">
-                <div class="text-xs font-black text-slate-900 truncate">${escapeHtml(b.label || 'Bản sao lưu')} · ${escapeHtml(b.sourceFile || '')}</div>
-                <div class="text-[11px] text-slate-500">${count} mục · ${escapeHtml(b.timeStr || '')} · Bởi ${escapeHtml(b.staffName || '')}</div>
-              </div>
-              <div class="flex items-center gap-2 shrink-0">
-                <button type="button" onclick="restoreBackupById('${escapeAttr(b.id)}')" class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 text-xs font-extrabold">
-                  Khôi phục ca này
-                </button>
-                <button type="button" onclick="handleDeleteSingleBackup('${escapeAttr(b.id)}')" class="px-3 py-1.5 rounded-xl ${isConfirming ? 'bg-rose-600 text-white' : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'} text-xs font-extrabold">
-                  ${isConfirming ? '⚠️ Xác nhận xóa?' : '🗑️ Xóa'}
-                </button>
-              </div>
-            </div>`;
-          }).join('');
-        }
-      }
-
-      const lgEl = document.getElementById('logs-list');
-      if (lgEl) {
-        if (logsList.length === 0) {
-          lgEl.innerHTML = `<div class="p-4 rounded-2xl bg-slate-50 text-center text-xs text-slate-400">Chưa có nhật ký thao tác nào.</div>`;
-        } else {
-          lgEl.innerHTML = logsList.map((l) => `
-            <div class="px-3 py-2 rounded-xl bg-slate-50 flex items-center justify-between gap-2 text-xs">
-              <div class="truncate"><b class="text-slate-900">${escapeHtml(l.action || '')}</b> · <span class="text-slate-600">${escapeHtml(l.detail || '')}</span></div>
-              <div class="text-[11px] text-slate-400 shrink-0">${escapeHtml(l.staffName || '')} · ${escapeHtml(l.timeStr || '')}</div>
-            </div>
-          `).join('');
-        }
-      }
-    }
 
     window.exportShiftJsonFile = function() {
       const blob = new Blob([JSON.stringify(currentShift, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `SaoLuu_WH_GS25_${currentShift.shiftDate}.json`;
+      a.href = url;
+      a.download = `Backup_WH_GS25_${currentShift.shiftDate}.json`;
       a.click();
+      URL.revokeObjectURL(url);
     };
 
     window.importShiftJsonFile = function(event) {
-      const file = event.target.files?.[0];
+      const file = event.target.files && event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = async (e) => {
         try {
           const parsed = JSON.parse(e.target.result);
           currentShift = normalizeShiftPayload(parsed);
-          refreshAllUI();
-          await persistShiftToCloud();
-          showToast('Đã nạp file sao lưu JSON thành công!');
+          refreshAllViews();
+          await persistCurrentShift();
+          showToast('Đã nạp dữ liệu từ file JSON!', 'success');
         } catch (err) {
           showToast('File JSON không hợp lệ!', 'error');
         }
       };
       reader.readAsText(file);
+      event.target.value = '';
     };
 
-    // ==================== CÀI ĐẶT & TẢI FILE HTML GẮN SẴN FIREBASE ====================
-    window.saveNewManagerPin = function() {
-      const pin = (document.getElementById('setting-new-pin')?.value || '').trim();
-      if (pin.length < 4) {
-        showToast('Mã PIN phải có ít nhất 4 ký tự!', 'warning');
-        return;
+    function renderBackupsAndLogs() {
+      const bBox = document.getElementById('backups-list');
+      if (bBox) {
+        if (backupsList.length === 0) {
+          bBox.innerHTML = '<div class="p-4 rounded-2xl bg-slate-50 text-center text-xs text-slate-400">Chưa có bản sao lưu nào.</div>';
+        } else {
+          bBox.innerHTML = backupsList.map((b) => {
+            const isConfirming = confirmDeleteSingleId === b.id;
+            return `
+              <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-black text-slate-900 truncate">${escapeHtml(b.label || 'Bản sao lưu')}</div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">${b.itemCount || 0} mục · ${escapeHtml(b.timeStr || '')} · Bởi ${escapeHtml(b.createdBy || '')}</div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" onclick="restoreCloudBackup('${escapeHtml(b.id)}')" class="px-3 py-1.5 rounded-xl bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-300 text-xs font-extrabold transition">
+                    Khôi phục ca này
+                  </button>
+                  <button type="button" onclick="handleDeleteSingleBackup('${escapeHtml(b.id)}')" class="px-3 py-1.5 rounded-xl ${isConfirming ? 'bg-rose-600 text-white' : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200'} text-xs font-extrabold transition">
+                    ${isConfirming ? '⚠️ Xác nhận xóa' : '🗑️ Xóa'}
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
       }
-      managerPinCode = pin;
-      document.getElementById('setting-new-pin').value = '';
-      showToast('Đã cập nhật mã PIN Quản lý mới!');
-    };
 
-    function parseFirebaseConfigInput() {
-      const raw = (document.getElementById('setting-fb-config')?.value || '').trim();
-      if (!raw) return null;
-      const extracted = extractFirebaseConfigFromText(raw);
-      if (!extracted) throw new Error('Không tìm thấy apiKey hợp lệ');
-      return extracted;
+      const lBox = document.getElementById('logs-list');
+      if (lBox) {
+        if (logsList.length === 0) {
+          lBox.innerHTML = '<div class="p-4 rounded-2xl bg-slate-50 text-center text-xs text-slate-400">Chưa có nhật ký thao tác nào.</div>';
+        } else {
+          lBox.innerHTML = logsList.map((l) => `
+            <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-2 text-xs">
+              <div class="truncate">
+                <span class="font-black text-slate-800">${escapeHtml(l.action || '')}</span>
+                <span class="text-slate-500"> · ${escapeHtml(l.detail || '')}</span>
+              </div>
+              <span class="text-[11px] font-bold text-slate-400 shrink-0">${escapeHtml(l.staffName || '')} · ${escapeHtml(l.timeStr || '')}</span>
+            </div>
+          `).join('');
+        }
+      }
     }
 
-    window.saveAndConnectFirebaseConfig = async function() {
-      try {
-        const parsed = parseFirebaseConfigInput();
-        if (!parsed) {
-          showToast('Vui lòng dán chuỗi cấu hình Firebase!', 'warning');
-          return;
-        }
-        customFirebaseConfig = parsed;
-        await tryInitFirebase();
-        showToast('Đã kết nối Firebase trực tuyến thành công!');
-      } catch (err) {
-        showToast('Không tìm thấy apiKey (AIza...) trong đoạn mã vừa dán!', 'error');
+    // ==================== CÀI ĐẶT & GẮN SẴN FIREBASE CHO PDA ====================
+    window.saveNewManagerPin = function() {
+      const val = (document.getElementById('setting-new-pin').value || '').trim();
+      if (val.length < 4) {
+        showToast('Mã PIN phải từ 4 ký tự trở lên!', 'warning');
+        return;
       }
+      managerPinCode = val;
+      try { localStorage.setItem('wh_gs25_mgr_pin', val); } catch (e) {}
+      document.getElementById('setting-new-pin').value = '';
+      showToast('Đã cập nhật mã PIN Quản lý mới!', 'success');
+    };
+
+    window.saveAndConnectFirebaseConfig = function() {
+      const raw = document.getElementById('setting-fb-config').value;
+      const cfg = extractFirebaseConfigFromText(raw);
+      if (!cfg) {
+        showToast('Chuỗi firebaseConfig không hợp lệ (thiếu apiKey AIzaSy...)!', 'error');
+        return;
+      }
+      try {
+        localStorage.setItem('wh_gs25_fb_config', JSON.stringify(cfg));
+      } catch (e) {}
+      showToast('Đã lưu cấu hình Firebase! Đang tải lại để kết nối...', 'success');
+      setTimeout(() => window.location.reload(), 600);
     };
 
     window.copyPdaSyncLink = function() {
-      const cfg = parseFirebaseConfigInput() || getValidFirebaseConfig();
+      const raw = document.getElementById('setting-fb-config').value;
+      const cfg = extractFirebaseConfigFromText(raw) || customFirebaseConfig;
       if (!cfg) {
-        showToast('Chưa có cấu hình Firebase để tạo link cho PDA!', 'warning');
+        showToast('Chưa có cấu hình Firebase để tạo link PDA!', 'warning');
         return;
       }
       const baseUrl = window.location.href.split('#')[0];
       const syncUrl = `${baseUrl}#cfg=${encodeURIComponent(JSON.stringify(cfg))}`;
-      copyTextToClipboard(syncUrl, '📱 Đã copy Link kết nối cho PDA! Hãy gửi sang PDA để mở.');
+      copyTextToClipboard(syncUrl, 'Đã copy Link kết nối nhanh cho PDA!');
     };
 
     window.downloadPreconfiguredHtml = function() {
-      try {
-        const parsed = parseFirebaseConfigInput() || getValidFirebaseConfig();
-        if (!parsed || !parsed.apiKey || parsed.apiKey.startsWith('PASTE_')) {
-          showToast('Hãy dán cấu hình Firebase (apiKey...) vào ô trên trước khi tải file!', 'warning');
-          return;
-        }
-        const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-        const patchedHtml = fullHtml.replace(
-          /const EMBEDDED_FIREBASE_CONFIG = \{[\s\S]*?\};/,
-          `const EMBEDDED_FIREBASE_CONFIG = ${JSON.stringify(parsed, null, 6)};`
-        );
-        const blob = new Blob([patchedHtml], { type: 'text/html;charset=utf-8' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'index.html';
-        a.click();
-        showToast('⬇️ Đã tải file index.html gắn sẵn kho-gift-wh! Hãy up file này lên GitHub.');
-      } catch (err) {
-        showToast('Lỗi tạo file HTML: ' + err.message, 'error');
+      const raw = document.getElementById('setting-fb-config').value;
+      const cfg = extractFirebaseConfigFromText(raw) || customFirebaseConfig;
+      if (!cfg) {
+        showToast('Vui lòng dán chuỗi firebaseConfig của dự án kho-gift-wh trước!', 'warning');
+        return;
       }
+      const docHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const replaced = docHtml.replace(
+        /const EMBEDDED_FIREBASE_CONFIG = \{[\s\S]*?\};/,
+        `const EMBEDDED_FIREBASE_CONFIG = ${JSON.stringify(cfg, null, 6)};`
+      );
+      const blob = new Blob([replaced], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'index.html';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Đã tải file index.html gắn sẵn kho-gift-wh! Hãy up file này lên GitHub.', 'success');
     };
 
     window.copyFirestoreRulesCode = function() {
-      const txt = document.getElementById('firestore-rules-preview')?.textContent || '';
-      copyTextToClipboard(txt, 'Đã copy mã Firestore Rules!');
+      const code = document.getElementById('firestore-rules-preview').textContent;
+      copyTextToClipboard(code, 'Đã copy mã Firestore Rules!');
     };
 
-    // ==================== TIỆN ÍCH CHUNG ====================
     function copyTextToClipboard(text, successMsg) {
       const ta = document.createElement('textarea');
       ta.value = text;
@@ -2406,34 +2613,31 @@ function doPost(e) {
       ta.select();
       try {
         document.execCommand('copy');
-        showToast(successMsg);
+        showToast(successMsg, 'success');
       } catch (e) {
         showToast('Không thể copy tự động!', 'error');
       }
       document.body.removeChild(ta);
     }
 
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-    }
-
-    function escapeAttr(str) {
-      return String(str || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-    }
-
-    // ==================== KHỞI CHẠY ỨNG DỤNG ====================
+    // ==================== KHỞI CHẠY BAN ĐẦU ====================
     window.addEventListener('DOMContentLoaded', () => {
-      const dateInput = document.getElementById('import-shift-date');
-      if (dateInput) dateInput.value = getTodayInputIso();
-      setupExcelDropzone();
-      setupGlobalPdaBarcodeScanner();
+      try {
+        const savedPin = localStorage.getItem('wh_gs25_mgr_pin');
+        if (savedPin) managerPinCode = savedPin;
+        const savedStaff = localStorage.getItem('wh_gs25_staff_name');
+        if (savedStaff) currentStaffName = savedStaff;
+        const savedGsheet = localStorage.getItem('wh_gs25_gsheet_url');
+        if (savedGsheet) savedGsheetWebAppUrl = savedGsheet;
+      } catch (e) {}
+
+      document.getElementById('header-staff-name').textContent = currentStaffName;
+      const importDateEl = document.getElementById('import-shift-date');
+      if (importDateEl) importDateEl.value = getTodayInputIso();
+
       updateManagerLockUI();
-      refreshAllUI();
-      tryInitFirebase();
+      refreshAllViews();
+      initCloudConnection();
     });
   </script>
 </body>
