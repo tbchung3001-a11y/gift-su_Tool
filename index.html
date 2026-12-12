@@ -776,7 +776,11 @@ service cloud.firestore {
         </div>
 
         <div>
-          <pre id="apps-script-code" class="p-3 rounded-xl bg-slate-950 text-emerald-300 text-[11px] font-mono overflow-x-auto max-h-36">function doPost(e) {
+          <pre id="apps-script-code" class="p-3 rounded-xl bg-slate-950 text-emerald-300 text-[11px] font-mono overflow-x-auto max-h-36">function doGet(e) {
+  return ContentService.createTextOutput('Ket noi WH TOOL GS25 thanh cong! Hay dan link nay vao o URL tren trang web kho.');
+}
+
+function doPost(e) {
   var data = JSON.parse(e.postData.contents);
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var rawTitle = (data.sheetTitle || data.shiftDate || 'LichSu_WH').replace(/[\\\/\?\*\[\]:]/g, '-');
@@ -2077,11 +2081,14 @@ service cloud.firestore {
     };
 
     window.pushCurrentShiftToGoogleSheets = async function() {
-      const webhookUrl = (document.getElementById('gsheet-webhook-url')?.value || '').trim();
+      let webhookUrl = (document.getElementById('gsheet-webhook-url')?.value || '').trim();
       if (!webhookUrl) {
         showToast('Vui lòng dán URL Web App của Google Sheets trước!', 'warning');
         return;
       }
+      webhookUrl = webhookUrl.replace(/\/macros\/u\/\d+\/s\//, '/macros/s/');
+      const urlInp = document.getElementById('gsheet-webhook-url');
+      if (urlInp) urlInp.value = webhookUrl;
       try { localStorage.setItem('wh_gs25_webhook_url', webhookUrl); } catch (e) {}
 
       const scope = document.querySelector('input[name="gsheetExportScope"]:checked')?.value || 'PHOTOS_ONLY';
