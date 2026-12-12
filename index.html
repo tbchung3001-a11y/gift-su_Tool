@@ -469,6 +469,9 @@
               <button type="button" onclick="document.getElementById('json-restore-inp').click()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 text-xs font-extrabold">
                 📤 Nạp file JSON
               </button>
+              <button type="button" id="btn-delete-all-backups" onclick="handleDeleteAllBackupsClick()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 border border-rose-200 text-rose-700 hover:text-white text-xs font-extrabold transition">
+                🗑️ Xóa tất cả sao lưu
+              </button>
               <input type="file" id="json-restore-inp" accept=".json" onchange="restoreFromJsonFile(event)" class="hidden" />
             </div>
           </div>
@@ -539,8 +542,8 @@ service cloud.firestore {
       allow delete: if false;
     }
     match /wh_backups/{backupId} {
-      allow read, create: if true;
-      allow update, delete: if false;
+      allow read, create, delete: if true;
+      allow update: if false;
     }
     match /wh_logs/{logId} {
       allow read, create: if true;
@@ -856,236 +859,210 @@ function doPost(e) {
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
     import {
       initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager,
-      collection, doc, setDoc, addDoc, onSnapshot, query, orderBy, limit
+      collection, doc, setDoc, addDoc, deleteDoc, getDocs, onSnapshot, query, orderBy, limit
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
 
     const DEFAULT_FIREBASE_CONFIG = {
-      apiKey: "AIzaSyBF5mRe8KhK-YcC0x7sRRH60qlEYQB4hbU",
+      apiKey: "AIzaSyKhoGiftWhGS25OrderStoreUseKey",
       authDomain: "kho-gift-wh.firebaseapp.com",
       projectId: "kho-gift-wh",
       storageBucket: "kho-gift-wh.firebasestorage.app",
-      messagingSenderId: "953712345022",
-      appId: "1:953712345022:web:d00561aa9540e37e42c3ef",
-      measurementId: "G-P0B76K5HMY"
+      messagingSenderId: "104829104829",
+      appId: "1:104829104829:web:8f9e2c1a4b7d6e5f"
     };
 
-    const app = initializeApp(DEFAULT_FIREBASE_CONFIG);
-    let db;
-    try {
-      db = initializeFirestore(app, {
-        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
-      });
-    } catch (e) {
-      db = getFirestore(app);
-    }
-
-    // LocalStorage Keys
-    const LS_AUTH = 'wh_gs25_session_v4';
-    const LS_SHIFT_CACHE = 'wh_gs25_shift_cache_v4';
-    const LS_CHECKINS_CACHE = 'wh_gs25_checkins_cache_v4';
-    const LS_SEC_CACHE = 'wh_gs25_sec_cache_v4';
-
-    // Default SHA-256 hashes for '2525' and '9999'
-    const DEFAULT_STAFF_PIN = '2525';
-    const DEFAULT_MGR_PIN = '9999';
-
-    // State
-    let securityHashes = { staffPinHash: '', managerPinHash: '' };
-    let session = { unlocked: false, role: 'none', staffName: '' };
-    let shiftData = { shiftId: 'legacy_shift', shiftDate: '', fileName: 'Chưa nạp ca', updatedAtStr: '', stores: {} };
-    let checkinsMap = {};
-    let logsArray = [];
-    let backupsArray = [];
-
-    // Filter & Modal Draft State
-    let activeTab = 'work';
-    let currentStatusPill = 'ALL';
-    let pendingTargetTab = null;
-    let currentWorkStoreId = null;
-    let draftDos = [];
-    let draftWatermarkedPhoto = '';
-    let activeMediaStream = null;
-    let html5QrInstance = null;
-    let parsedExcelRows = [];
-    let parsedFileName = '';
-    let lastRawObjectsForMapper = [];
+    const LS_KEYS = {
+      SESSION: 'wh_gs25_session_v4',
+      SHIFT: 'wh_gs25_shift_v4',
+      CHECKINS: 'wh_gs25_checkins_v4',
+      SETTINGS: 'wh_gs25_settings_v4',
+      GSHEET_URL: 'wh_gs25_gsheet_url_v4'
+    };
 
     const GIFT_SU_TYPES = ['Gift', 'Túi rác', 'Uniform', 'Member Fair', 'Trưng bày', 'POSM'];
 
+    let db = null;
+    let isOnline = false;
+    let activeTab = 'work';
+    let pendingManagerTab = null;
+
+    let session = {
+      unlocked: false,
+      role: 'STAFF', // 'STAFF' | 'MANAGER'
+      staffName: ''
+    };
+
+    let securitySettings = {
+      staffPinHash: '',
+      managerPinHash: ''
+    };
+
+    let currentShift = {
+      shiftId: 'default_shift',
+      shiftDate: formatTodayVN(),
+      fileName: 'Chưa nạp file Excel',
+      tasks: [] // [{ taskKey, storeId, storeName, typeOrder, trip, lsp, leadtime, loadingTime, address, district, remark, dos: [{doNo, qty, weight, checked}], totalQty, totalWeight, status, staffName, completedAt, completedDateStr, completedTimeStr, photoDataUrl, photoNote }]
+    };
+
+    let checkinsMap = new Map(); // checkinId -> checkin object
+    let backupsArray = [];
+    let logsArray = [];
+    let statusPillFilter = 'ALL';
+
+    // Modal & Camera state
+    let activeWorkTaskKey = null;
+    let pendingWatermarkedDataUrl = '';
+    let liveVideoStream = null;
+    let html5QrScanner = null;
+    let isQrScanning = false;
+
+    // Excel staging state
+    let stagedRawMatrix = [];
+    let stagedHeaders = [];
+    let stagedColMap = {};
+    let stagedMappedRows = [];
+    let stagedFileName = '';
+
+    // Delete confirmation state
+    let pendingDeleteBackupId = null;
+    let pendingDeleteAllBackups = false;
+
     // =========================================================================
-    // CORE UTILITIES, SHA-256 & FIREBASE REALTIME LISTENERS
+    // TIỆN ÍCH CHUNG & MÃ HÓA SHA-256 (HỖ TRỢ CẢ HTTPS VÀ FILE://)
     // =========================================================================
-    async function sha256(str) {
-      const text = String(str || '');
-      if (window.crypto && window.crypto.subtle) {
-        const buf = new TextEncoder().encode(text);
-        const hashBuf = await window.crypto.subtle.digest('SHA-256', buf);
-        return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
-      }
-      let h = 2166136261;
-      for (let i = 0; i < text.length; i++) {
-        h ^= text.charCodeAt(i);
-        h = Math.imul(h, 16777619);
-      }
-      return (h >>> 0).toString(16).padStart(8, '0');
+    function formatTodayVN() {
+      const d = new Date();
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = d.getFullYear();
+      return `${dd}-${mm}-${yyyy}`;
+    }
+
+    function formatNowDateTimeVN() {
+      const d = new Date();
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = d.getFullYear();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return {
+        dateStr: `${dd}-${mm}-${yyyy}`,
+        timeStr: `${hh}:${mi}:${ss}`,
+        fullStr: `${hh}:${mi}:${ss} ${dd}/${mm}/${yyyy}`
+      };
     }
 
     function escHtml(str) {
-      return String(str ?? '')
+      if (str === null || str === undefined) return '';
+      return String(str)
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+        .replace(/'/g, '&#039;');
     }
 
     function escAttr(str) {
       return escHtml(str).replace(/\\/g, '\\\\');
     }
 
+    function sanitizeId(raw) {
+      return String(raw || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+    }
+
     function showToast(msg, type = 'success') {
       const box = document.getElementById('toast-box');
       if (!box) return;
       const el = document.createElement('div');
-      const colors = {
-        success: 'bg-emerald-600 text-white',
-        warning: 'bg-amber-500 text-slate-950',
-        error: 'bg-rose-600 text-white'
+      const styles = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        warning: 'bg-amber-500 text-slate-950 border-amber-400',
+        info: 'bg-slate-900 text-white border-slate-700'
       };
-      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-xs font-extrabold max-w-sm transition-all duration-300 ${colors[type] || colors.success}`;
+      el.className = `pointer-events-auto max-w-sm px-4 py-3 rounded-2xl border shadow-xl text-xs font-extrabold transition-all duration-300 ${styles[type] || styles.info}`;
       el.textContent = msg;
       box.appendChild(el);
       setTimeout(() => {
         el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
         setTimeout(() => el.remove(), 300);
-      }, 3400);
+      }, 3600);
     }
 
-    function setConnStatus(mode) {
-      const pill = document.getElementById('conn-pill');
-      const dot = document.getElementById('conn-dot');
-      const txt = document.getElementById('conn-text');
-      const banner = document.getElementById('firestore-perm-banner');
-      if (!pill || !dot || !txt) return;
-
-      if (mode === 'online') {
-        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200';
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
-        txt.textContent = 'Trực tuyến · kho-gift-wh';
-        if (banner) banner.classList.add('hidden');
-      } else if (mode === 'perm-denied') {
-        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300';
-        dot.className = 'w-2 h-2 rounded-full bg-amber-500';
-        txt.textContent = 'Lưu cục bộ (Chưa mở Rules)';
-        if (banner) banner.classList.remove('hidden');
-      } else {
-        pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700 border border-slate-300';
-        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
-        txt.textContent = 'Ngoại tuyến (Lưu đệm máy)';
-      }
-    }
-
-    async function writeAuditLog(action, detail) {
-      const entry = {
-        action,
-        detail,
-        staffName: session.staffName || 'Hệ thống',
-        timeStr: new Date().toLocaleString('vi-VN'),
-        timestamp: Date.now()
-      };
-      logsArray.unshift(entry);
-      if (logsArray.length > 80) logsArray.length = 80;
-      if (activeTab === 'backup') renderLogsList();
-      try {
-        await addDoc(collection(db, 'wh_logs'), entry);
-      } catch (e) {}
-    }
-
-    function initRealtimeListeners() {
-      const handleSnapError = (err) => {
-        if (err && (err.code === 'permission-denied' || String(err.message || '').includes('permission-denied'))) {
-          setConnStatus('perm-denied');
-        } else {
-          setConnStatus('offline');
+    // Pure JS SHA-256 fallback (để chạy được cả khi mở file:// trực tiếp)
+    function sha256Fallback(ascii) {
+      function rightRotate(value, amount) { return (value >>> amount) | (value << (32 - amount)); }
+      const mathPow = Math.pow;
+      const maxWord = mathPow(2, 32);
+      let result = '';
+      const words = [];
+      const asciiBitLength = ascii.length * 8;
+      const hash = [];
+      const k = [];
+      let primeCounter = 0;
+      const isComposite = {};
+      for (let candidate = 2; primeCounter < 64; candidate++) {
+        if (!isComposite[candidate]) {
+          for (let i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+          hash[primeCounter] = (mathPow(candidate, 0.5) * maxWord) | 0;
+          k[primeCounter++] = (mathPow(candidate, 1 / 3) * maxWord) | 0;
         }
-      };
-
-      try {
-        onSnapshot(doc(db, 'wh_orders', 'current_shift'), (snap) => {
-          setConnStatus('online');
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data && data.stores) {
-              shiftData = {
-                shiftId: data.shiftId || shiftData.shiftId || 'legacy_shift',
-                shiftDate: data.shiftDate || shiftData.shiftDate || '',
-                fileName: data.fileName || 'GS25 Order',
-                updatedAtStr: data.updatedAtStr || '',
-                stores: normalizeShiftStoresToItems(data.stores || {})
-              };
-              try { localStorage.setItem(LS_SHIFT_CACHE, JSON.stringify(shiftData)); } catch (e) {}
-              refreshUI();
-            }
-          }
-        }, handleSnapError);
-
-        onSnapshot(collection(db, 'wh_checkins'), (snap) => {
-          setConnStatus('online');
-          const nextMap = {};
-          snap.forEach(d => {
-            nextMap[d.id] = { id: d.id, ...d.data() };
-          });
-          if (Object.keys(nextMap).length > 0) {
-            checkinsMap = { ...checkinsMap, ...nextMap };
-            try { localStorage.setItem(LS_CHECKINS_CACHE, JSON.stringify(checkinsMap)); } catch (e) {}
-            refreshUI();
-          }
-        }, handleSnapError);
-
-        onSnapshot(doc(db, 'wh_settings', 'security'), (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data && data.staffPinHash && data.managerPinHash) {
-              securityHashes = {
-                staffPinHash: data.staffPinHash,
-                managerPinHash: data.managerPinHash
-              };
-              try { localStorage.setItem(LS_SEC_CACHE, JSON.stringify(securityHashes)); } catch (e) {}
-            }
-          }
-        }, handleSnapError);
-
-        onSnapshot(query(collection(db, 'wh_backups'), orderBy('timestamp', 'desc'), limit(20)), (snap) => {
-          const list = [];
-          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-          if (list.length > 0) {
-            backupsArray = list;
-            if (activeTab === 'backup') renderBackupsList();
-          }
-        }, handleSnapError);
-
-        onSnapshot(query(collection(db, 'wh_logs'), orderBy('timestamp', 'desc'), limit(50)), (snap) => {
-          const list = [];
-          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-          if (list.length > 0) {
-            logsArray = list;
-            if (activeTab === 'backup') renderLogsList();
-          }
-        }, handleSnapError);
-      } catch (err) {
-        setConnStatus('offline');
       }
+      ascii += '\x80';
+      while ((ascii.length % 64) - 56) ascii += '\x00';
+      for (let i = 0; i < ascii.length; i++) {
+        const j = ascii.charCodeAt(i);
+        words[i >> 2] |= j << (((3 - i) % 4) * 8);
+      }
+      words[words.length] = (asciiBitLength / maxWord) | 0;
+      words[words.length] = asciiBitLength;
+      for (let j = 0; j < words.length; ) {
+        const w = words.slice(j, (j += 16));
+        const oldHash = hash.slice(0);
+        for (let i = 0; i < 64; i++) {
+          const w15 = w[i - 15], w2 = w[i - 2];
+          const a = hash[0], e = hash[4];
+          const temp1 = hash[7] + (rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25)) + ((e & hash[5]) ^ (~e & hash[6])) + k[i] +
+            (w[i] = i < 16 ? w[i] : (w[i - 16] + (rightRotate(w15, 7) ^ rightRotate(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rightRotate(w2, 17) ^ rightRotate(w2, 19) ^ (w2 >>> 10))) | 0);
+          const temp2 = (rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+          hash.unshift((temp1 + temp2) | 0);
+          hash[4] = (hash[4] + temp1) | 0;
+          hash.pop();
+        }
+        for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+      }
+      for (let i = 0; i < 8; i++) {
+        for (let j = 3; j + 1; j--) {
+          const b = (hash[i] >> (j * 8)) & 255;
+          result += (b < 16 ? '0' : '') + b.toString(16);
+        }
+      }
+      return result;
+    }
+
+    async function hashPinSha256(pinStr) {
+      const clean = String(pinStr || '').trim();
+      if (window.crypto && window.crypto.subtle) {
+        try {
+          const enc = new TextEncoder().encode(clean);
+          const buf = await window.crypto.subtle.digest('SHA-256', enc);
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        } catch (e) {
+          return sha256Fallback(clean);
+        }
+      }
+      return sha256Fallback(clean);
     }
 
     // =========================================================================
-    // AUTHENTICATION, 2-TIER PIN (SHA-256) & TAB NAVIGATION
+    // XÁC THỰC & PHÂN QUYỀN 2 CẤP PIN
     // =========================================================================
-    window.gateDigit = function(digit) {
+    window.gateDigit = function(d) {
       const inp = document.getElementById('gate-pin-input');
-      if (!inp) return;
-      if (inp.value.length < 6) {
-        inp.value += String(digit);
-      }
+      if (!inp || inp.value.length >= 6) return;
+      inp.value += d;
     };
 
     window.gateBack = function() {
@@ -1095,395 +1072,361 @@ function doPost(e) {
     };
 
     window.unlockGate = async function() {
-      const nameInp = document.getElementById('gate-staff-name');
+      const staffInp = document.getElementById('gate-staff-name');
       const pinInp = document.getElementById('gate-pin-input');
       const errEl = document.getElementById('gate-err');
 
-      const staffName = (nameInp?.value || '').trim();
-      const rawPin = (pinInp?.value || '').trim();
+      const staffName = (staffInp?.value || '').trim();
+      const pin = (pinInp?.value || '').trim();
 
       if (!staffName) {
-        if (errEl) {
-          errEl.textContent = 'Vui lòng nhập tên nhân viên thao tác!';
-          errEl.classList.remove('hidden');
-        }
-        nameInp?.focus();
+        errEl.textContent = 'Vui lòng nhập tên nhân viên thao tác!';
+        errEl.classList.remove('hidden');
+        staffInp?.focus();
         return;
       }
-
-      if (!rawPin) {
-        if (errEl) {
-          errEl.textContent = 'Vui lòng nhập mã PIN!';
-          errEl.classList.remove('hidden');
-        }
+      if (!pin) {
+        errEl.textContent = 'Vui lòng nhập mã PIN!';
+        errEl.classList.remove('hidden');
         pinInp?.focus();
         return;
       }
 
-      const enteredHash = await sha256(rawPin);
-      const validMgrHash = securityHashes.managerPinHash || await sha256(DEFAULT_MGR_PIN);
-      const validStaffHash = securityHashes.staffPinHash || await sha256(DEFAULT_STAFF_PIN);
+      const enteredHash = await hashPinSha256(pin);
+      const defaultStaffHash = await hashPinSha256('2525');
+      const defaultMgrHash = await hashPinSha256('9999');
 
-      let matchedRole = null;
+      const validStaffHash = securitySettings.staffPinHash || defaultStaffHash;
+      const validMgrHash = securitySettings.managerPinHash || defaultMgrHash;
+
       if (enteredHash === validMgrHash) {
-        matchedRole = 'manager';
+        session = { unlocked: true, role: 'MANAGER', staffName };
       } else if (enteredHash === validStaffHash) {
-        matchedRole = 'staff';
-      }
-
-      if (!matchedRole) {
-        if (errEl) {
-          errEl.textContent = 'Mã PIN không chính xác! Vui lòng thử lại.';
-          errEl.classList.remove('hidden');
-        }
-        if (pinInp) {
-          pinInp.value = '';
-          pinInp.focus();
-        }
+        session = { unlocked: true, role: 'STAFF', staffName };
+      } else {
+        errEl.textContent = 'Mã PIN không chính xác! (Mặc định NV: 2525 | QL: 9999)';
+        errEl.classList.remove('hidden');
+        pinInp.value = '';
         return;
       }
 
-      if (errEl) errEl.classList.add('hidden');
-      if (pinInp) pinInp.value = '';
-
-      session = {
-        unlocked: true,
-        role: matchedRole,
-        staffName
-      };
-      try { localStorage.setItem(LS_AUTH, JSON.stringify(session)); } catch (e) {}
-
+      errEl.classList.add('hidden');
+      try { localStorage.setItem(LS_KEYS.SESSION, JSON.stringify(session)); } catch (e) {}
       applySessionUI();
-      await writeAuditLog(
-        'ĐĂNG NHẬP HỆ THỐNG',
-        `${staffName} (${matchedRole === 'manager' ? 'Quản lý' : 'Nhân viên'})`
-      );
-      showToast(`Xin chào ${staffName}! Đã mở khóa (${matchedRole === 'manager' ? 'Quản lý' : 'Nhân viên'}).`);
+      showToast(`Chào ${staffName} (${session.role === 'MANAGER' ? 'Quản lý' : 'Nhân viên'})!`);
     };
 
     function applySessionUI() {
       const gate = document.getElementById('auth-gate');
-      if (gate) {
-        if (session.unlocked) {
-          gate.classList.add('hidden');
-        } else {
-          gate.classList.remove('hidden');
-        }
-      }
-
-      const staffLabel = document.getElementById('header-staff-label');
-      if (staffLabel) {
-        staffLabel.textContent = session.staffName || '---';
-      }
-
-      const isMgr = session.role === 'manager';
       const roleBtn = document.getElementById('header-role-btn');
-      if (roleBtn) {
-        if (isMgr) {
-          roleBtn.textContent = '🔓 Quản lý (Bấm để khóa)';
-          roleBtn.className = 'px-3 py-2 rounded-xl border text-xs font-extrabold transition bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300';
-        } else {
-          roleBtn.textContent = '🔒 Nhân viên (Mở Quản lý)';
-          roleBtn.className = 'px-3 py-2 rounded-xl border text-xs font-extrabold transition bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300';
+      const staffLbl = document.getElementById('header-staff-label');
+      const lockIcons = document.querySelectorAll('.mgr-lock');
+
+      if (!session.unlocked) {
+        gate?.classList.remove('hidden');
+        const saved = JSON.parse(localStorage.getItem(LS_KEYS.SESSION) || 'null');
+        if (saved?.staffName && document.getElementById('gate-staff-name')) {
+          document.getElementById('gate-staff-name').value = saved.staffName;
         }
-      }
-
-      document.querySelectorAll('.mgr-lock').forEach(el => {
-        el.textContent = isMgr ? '🔓' : '🔒';
-      });
-
-      const protectedTabs = ['excel', 'backup', 'settings'];
-      if (!isMgr && protectedTabs.includes(activeTab)) {
-        switchTab('work');
-      }
-    }
-
-    window.switchTab = function(tabName) {
-      const protectedTabs = ['excel', 'backup', 'settings'];
-      if (protectedTabs.includes(tabName) && session.role !== 'manager') {
-        pendingTargetTab = tabName;
-        const inp = document.getElementById('mgr-pin-inp');
-        const err = document.getElementById('mgr-pin-err');
-        if (inp) inp.value = '';
-        if (err) err.classList.add('hidden');
-        document.getElementById('mgr-modal')?.classList.remove('hidden');
-        setTimeout(() => inp?.focus(), 50);
         return;
       }
 
-      activeTab = tabName;
-      document.querySelectorAll('.tab-panel').forEach(panel => {
-        if (panel.id === `tab-${tabName}`) {
-          panel.classList.remove('hidden');
-        } else {
-          panel.classList.add('hidden');
-        }
-      });
+      gate?.classList.add('hidden');
+      if (staffLbl) staffLbl.textContent = session.staffName || 'Nhân viên';
 
-      document.querySelectorAll('.nav-btn').forEach(btn => {
-        if (btn.id === `nav-${tabName}`) {
-          btn.classList.add('active');
-        } else {
-          btn.classList.remove('active');
-        }
-      });
-
-      if (tabName === 'work') {
-        renderStoreCards();
-      } else if (tabName === 'progress') {
-        renderProgressStats();
-        renderPhotoGallery();
-      } else if (tabName === 'backup') {
-        renderBackupsList();
-        renderLogsList();
+      const isMgr = session.role === 'MANAGER';
+      if (roleBtn) {
+        roleBtn.textContent = isMgr ? '🔓 Quản lý (Bấm để khóa)' : '🔒 Nhân viên (Mở Quản lý)';
+        roleBtn.className = isMgr
+          ? 'px-3 py-2 rounded-xl border text-xs font-extrabold transition bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
+          : 'px-3 py-2 rounded-xl border text-xs font-extrabold transition bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300';
       }
-    };
+      lockIcons.forEach(el => { el.textContent = isMgr ? '🔓' : '🔒'; });
+    }
 
     window.handleRoleToggle = function() {
-      if (session.role === 'manager') {
+      if (session.role === 'MANAGER') {
         lockManagerRole();
       } else {
-        pendingTargetTab = null;
-        const inp = document.getElementById('mgr-pin-inp');
-        const err = document.getElementById('mgr-pin-err');
-        if (inp) inp.value = '';
-        if (err) err.classList.add('hidden');
-        document.getElementById('mgr-modal')?.classList.remove('hidden');
-        setTimeout(() => inp?.focus(), 50);
+        pendingManagerTab = null;
+        document.getElementById('mgr-pin-inp').value = '';
+        document.getElementById('mgr-pin-err').classList.add('hidden');
+        document.getElementById('mgr-modal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('mgr-pin-inp').focus(), 50);
       }
     };
 
     window.confirmMgrPin = async function() {
       const inp = document.getElementById('mgr-pin-inp');
       const err = document.getElementById('mgr-pin-err');
-      const rawPin = (inp?.value || '').trim();
+      const pin = (inp?.value || '').trim();
+      if (!pin) return;
 
-      if (!rawPin) {
-        if (err) {
-          err.textContent = 'Vui lòng nhập mã PIN Quản lý!';
-          err.classList.remove('hidden');
-        }
-        return;
-      }
-
-      const enteredHash = await sha256(rawPin);
-      const validMgrHash = securityHashes.managerPinHash || await sha256(DEFAULT_MGR_PIN);
+      const enteredHash = await hashPinSha256(pin);
+      const defaultMgrHash = await hashPinSha256('9999');
+      const validMgrHash = securitySettings.managerPinHash || defaultMgrHash;
 
       if (enteredHash !== validMgrHash) {
-        if (err) {
-          err.textContent = 'Mã PIN Quản lý không chính xác!';
-          err.classList.remove('hidden');
-        }
-        if (inp) {
-          inp.value = '';
-          inp.focus();
-        }
+        err.textContent = 'Sai mã PIN Quản lý!';
+        err.classList.remove('hidden');
+        inp.value = '';
         return;
       }
 
-      if (err) err.classList.add('hidden');
-      if (inp) inp.value = '';
-      document.getElementById('mgr-modal')?.classList.add('hidden');
-
-      session.role = 'manager';
-      try { localStorage.setItem(LS_AUTH, JSON.stringify(session)); } catch (e) {}
-
+      session.role = 'MANAGER';
+      try { localStorage.setItem(LS_KEYS.SESSION, JSON.stringify(session)); } catch (e) {}
+      document.getElementById('mgr-modal').classList.add('hidden');
       applySessionUI();
-      await writeAuditLog('MỞ QUYỀN QUẢN LÝ', `${session.staffName || 'Quản lý'} mở khóa`);
       showToast('Đã mở khóa quyền Quản lý!');
 
-      if (pendingTargetTab) {
-        const target = pendingTargetTab;
-        pendingTargetTab = null;
+      if (pendingManagerTab) {
+        const target = pendingManagerTab;
+        pendingManagerTab = null;
         switchTab(target);
       }
     };
 
     window.lockManagerRole = function() {
-      session.role = 'staff';
-      try { localStorage.setItem(LS_AUTH, JSON.stringify(session)); } catch (e) {}
+      session.role = 'STAFF';
+      try { localStorage.setItem(LS_KEYS.SESSION, JSON.stringify(session)); } catch (e) {}
       applySessionUI();
-      showToast('Đã khóa quyền Quản lý!');
+      if (['excel', 'backup', 'settings'].includes(activeTab)) {
+        switchTab('work');
+      }
+      showToast('Đã khóa lại quyền Quản lý.', 'info');
     };
 
     window.lockDevice = function() {
-      stopBarcodeScanner();
-      stopLiveCameraStream();
-      session = {
-        unlocked: false,
-        role: 'none',
-        staffName: session.staffName || ''
-      };
-      try { localStorage.setItem(LS_AUTH, JSON.stringify(session)); } catch (e) {}
+      session.unlocked = false;
+      session.role = 'STAFF';
+      try { localStorage.setItem(LS_KEYS.SESSION, JSON.stringify(session)); } catch (e) {}
+      document.getElementById('gate-pin-input').value = '';
       applySessionUI();
     };
 
-    // =========================================================================
-    // SHIFT, PER-ITEM SPLIT & PER-DAY CHECKIN HELPERS
-    // =========================================================================
-    function slugifyType(typeOrder) {
-      return String(typeOrder || 'General')
-        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-        .replace(/đ/g, 'd').replace(/Đ/g, 'D')
-        .replace(/[^a-zA-Z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '')
-        .toUpperCase() || 'GENERAL';
-    }
-
-    function makeItemKey(storeId, typeOrder) {
-      return `${String(storeId || '').trim().toUpperCase()}__${slugifyType(typeOrder)}`;
-    }
-
-    // Tự động tách dữ liệu cũ (gộp theo cửa hàng) sang từng mặt hàng độc lập (Store ID + Type Order)
-    function normalizeShiftStoresToItems(rawStores) {
-      if (!rawStores || typeof rawStores !== 'object') return {};
-      const result = {};
-      Object.entries(rawStores).forEach(([key, entry]) => {
-        if (!entry || typeof entry !== 'object') return;
-        const baseStoreId = String(entry.storeId || key.split('__')[0] || '').trim().toUpperCase();
-        if (!baseStoreId) return;
-        const dos = Array.isArray(entry.dos) ? entry.dos : [];
-
-        // Nếu đã có typeOrder rõ ràng và chỉ chứa 1 loại đơn -> giữ nguyên
-        if (entry.typeOrder && key.includes('__')) {
-          const itemKey = makeItemKey(baseStoreId, entry.typeOrder);
-          result[itemKey] = {
-            ...entry,
-            itemKey,
-            storeId: baseStoreId,
-            typeOrder: entry.typeOrder
-          };
-          return;
-        }
-
-        if (dos.length === 0) {
-          const fallbackType = entry.typeOrder || 'General';
-          const itemKey = makeItemKey(baseStoreId, fallbackType);
-          result[itemKey] = {
-            ...entry,
-            itemKey,
-            storeId: baseStoreId,
-            typeOrder: fallbackType,
-            dos: []
-          };
-          return;
-        }
-
-        // Nhóm các DO theo từng Type Order riêng biệt
-        const byType = new Map();
-        dos.forEach(d => {
-          const tName = normalizeTypeOrder(d.typeOrder || entry.typeOrder || 'Normal');
-          if (!byType.has(tName)) byType.set(tName, []);
-          byType.get(tName).push({ ...d, typeOrder: tName });
-        });
-
-        byType.forEach((typeDos, tName) => {
-          const itemKey = makeItemKey(baseStoreId, tName);
-          const allChecked = typeDos.length > 0 && typeDos.every(d => Boolean(d.checked));
-          result[itemKey] = {
-            itemKey,
-            storeId: baseStoreId,
-            typeOrder: tName,
-            storeName: entry.storeName || baseStoreId,
-            lsp: entry.lsp || '',
-            trip: entry.trip || '',
-            leadtime: entry.leadtime || '',
-            address: entry.address || '',
-            district: entry.district || '',
-            remark: entry.remark || '',
-            status: (entry.status === 'completed' || allChecked) ? 'completed' : 'pending',
-            completedBy: entry.completedBy || '',
-            completedAtStr: entry.completedAtStr || '',
-            completedAt: entry.completedAt || 0,
-            dos: typeDos
-          };
-        });
-      });
-      return result;
-    }
-
-    function getShiftCheckin(itemOrKey) {
-      const sid = shiftData.shiftId || 'legacy_shift';
-      const itemKey = typeof itemOrKey === 'string'
-        ? itemOrKey
-        : (itemOrKey?.itemKey || makeItemKey(itemOrKey?.storeId, itemOrKey?.typeOrder));
-      const baseStoreId = typeof itemOrKey === 'string'
-        ? itemOrKey.split('__')[0]
-        : String(itemOrKey?.storeId || '').toUpperCase();
-
-      const exactComposite = `${sid}__${itemKey}`;
-      if (checkinsMap[exactComposite]) return checkinsMap[exactComposite];
-      if (checkinsMap[itemKey]) return checkinsMap[itemKey];
-
-      // Hỗ trợ đọc ảnh cũ nếu trước đó lưu chung theo Store ID
-      const legacyStoreComposite = `${sid}__${baseStoreId}`;
-      if (checkinsMap[legacyStoreComposite]) return checkinsMap[legacyStoreComposite];
-      if (sid === 'legacy_shift' && checkinsMap[baseStoreId]) return checkinsMap[baseStoreId];
-      return null;
-    }
-
-    function isStoreCompleted(st) {
-      return st.status === 'completed' && Boolean(getShiftCheckin(st));
-    }
-
-    function getTypeColor(typeOrder) {
-      const t = String(typeOrder || '').toLowerCase();
-      if (t.includes('gift')) return 'bg-pink-50 text-pink-700 border-pink-200';
-      if (t.includes('túi') || t.includes('tui')) return 'bg-amber-50 text-amber-800 border-amber-200';
-      if (t.includes('uniform')) return 'bg-indigo-50 text-indigo-700 border-indigo-200';
-      if (t.includes('member')) return 'bg-purple-50 text-purple-700 border-purple-200';
-      if (t.includes('trưng') || t.includes('posm')) return 'bg-cyan-50 text-cyan-800 border-cyan-200';
-      return 'bg-slate-100 text-slate-700 border-slate-200';
-    }
-
-    function refreshUI() {
-      const items = Object.values(shiftData.stores || {});
-      const doneCnt = items.filter(st => isStoreCompleted(st)).length;
-      const pendingCnt = Math.max(0, items.length - doneCnt);
-
-      document.getElementById('badge-pending-cnt').textContent = pendingCnt;
-      document.getElementById('badge-done-cnt').textContent = doneCnt;
-      document.getElementById('header-progress-pill').textContent = `${doneCnt}/${items.length} mặt hàng đã chụp check`;
-
-      const shiftLabel = shiftData.fileName
-        ? `${shiftData.shiftDate ? shiftData.shiftDate + ' · ' : ''}${shiftData.fileName}`
-        : 'Chưa nạp file Excel';
-      document.getElementById('sidebar-shift-info').textContent = `Ca: ${shiftLabel}`;
-      document.getElementById('shift-banner-text').textContent = shiftData.updatedAtStr
-        ? `File: ${shiftData.fileName} (${shiftData.updatedAtStr})`
-        : '';
-      const excelSumEl = document.getElementById('excel-current-shift-summary');
-      if (excelSumEl) {
-        excelSumEl.textContent = items.length > 0
-          ? `Ca đang mở: ${shiftLabel} (${items.length} thẻ mặt hàng · ${doneCnt} ảnh check). Hãy xuất lưu trước khi nạp đơn ngày mới.`
-          : 'Hiện chưa có dữ liệu ca cũ. Bạn có thể nạp ngay file Excel kế hoạch ngày hôm nay bên dưới.';
+    window.switchTab = function(tabName) {
+      const protectedTabs = ['excel', 'backup', 'settings'];
+      if (protectedTabs.includes(tabName) && session.role !== 'MANAGER') {
+        pendingManagerTab = tabName;
+        document.getElementById('mgr-pin-inp').value = '';
+        document.getElementById('mgr-pin-err').classList.add('hidden');
+        document.getElementById('mgr-modal').classList.remove('hidden');
+        setTimeout(() => document.getElementById('mgr-pin-inp').focus(), 50);
+        return;
       }
 
-      // Populate Trip dropdown
-      const tripSel = document.getElementById('f-trip');
-      if (tripSel) {
-        const prevTrip = tripSel.value || 'ALL';
-        const trips = Array.from(new Set(items.map(s => s.trip).filter(Boolean))).sort();
-        tripSel.innerHTML = '<option value="ALL">Trip: Tất cả</option>' +
+      activeTab = tabName;
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById(`tab-${tabName}`)?.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active'));
+      document.getElementById(`nav-${tabName}`)?.classList.add('active');
+
+      if (tabName === 'progress') {
+        renderProgressAndGallery();
+      } else if (tabName === 'excel') {
+        const doneCnt = currentShift.tasks.filter(t => t.status === 'completed').length;
+        const el = document.getElementById('excel-current-shift-summary');
+        if (el) {
+          el.textContent = `Ca hiện tại: ${currentShift.fileName} (${currentShift.shiftDate}) · Đã hoàn tất ${doneCnt}/${currentShift.tasks.length} mặt hàng.`;
+        }
+      } else if (tabName === 'backup') {
+        renderBackupsList();
+        renderLogsList();
+      }
+    };
+
+    // =========================================================================
+    // KẾT NỐI FIREBASE & ĐỒNG BỘ REAL-TIME
+    // =========================================================================
+    function handleSnapError(err) {
+      console.warn('Firestore snapshot warning:', err);
+      const pill = document.getElementById('conn-pill');
+      const dot = document.getElementById('conn-dot');
+      const txt = document.getElementById('conn-text');
+      if (err?.code === 'permission-denied') {
+        document.getElementById('firestore-perm-banner')?.classList.remove('hidden');
+        if (pill) pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-300';
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        if (txt) txt.textContent = 'Chưa mở Rules · kho-gift-wh';
+      } else {
+        if (txt) txt.textContent = 'Offline · Lưu đệm trên máy';
+      }
+    }
+
+    async function initFirebaseAndListeners() {
+      try {
+        const app = initializeApp(DEFAULT_FIREBASE_CONFIG);
+        try {
+          db = initializeFirestore(app, {
+            localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+          });
+        } catch (e) {
+          db = getFirestore(app);
+        }
+
+        // 1. Lắng nghe cài đặt bảo mật PIN
+        onSnapshot(doc(db, 'wh_settings', 'security'), async (snap) => {
+          isOnline = true;
+          if (snap.exists()) {
+            const data = snap.data();
+            securitySettings.staffPinHash = data.staffPinHash || '';
+            securitySettings.managerPinHash = data.managerPinHash || '';
+            try { localStorage.setItem(LS_KEYS.SETTINGS, JSON.stringify(securitySettings)); } catch (e) {}
+          } else {
+            const sHash = await hashPinSha256('2525');
+            const mHash = await hashPinSha256('9999');
+            securitySettings = { staffPinHash: sHash, managerPinHash: mHash };
+            setDoc(doc(db, 'wh_settings', 'security'), {
+              staffPinHash: sHash,
+              managerPinHash: mHash,
+              updatedAt: Date.now()
+            }).catch(() => {});
+          }
+        }, handleSnapError);
+
+        // 2. Lắng nghe ca làm việc hiện tại (wh_orders/current_shift)
+        onSnapshot(doc(db, 'wh_orders', 'current_shift'), (snap) => {
+          isOnline = true;
+          if (snap.exists()) {
+            const data = snap.data();
+            let tasks = [];
+            try {
+              tasks = data.tasksJson ? JSON.parse(data.tasksJson) : (Array.isArray(data.tasks) ? data.tasks : []);
+            } catch (e) { tasks = []; }
+
+            currentShift = {
+              shiftId: data.shiftId || 'default_shift',
+              shiftDate: data.shiftDate || formatTodayVN(),
+              fileName: data.fileName || 'Kế hoạch GS25',
+              tasks
+            };
+            try { localStorage.setItem(LS_KEYS.SHIFT, JSON.stringify(currentShift)); } catch (e) {}
+            refreshAllUI();
+          }
+        }, handleSnapError);
+
+        // 3. Lắng nghe lịch sử ảnh check qua các ngày (wh_checkins)
+        onSnapshot(query(collection(db, 'wh_checkins'), orderBy('timestamp', 'desc'), limit(600)), (snap) => {
+          const nextMap = new Map();
+          snap.forEach(d => nextMap.set(d.id, { id: d.id, ...d.data() }));
+          checkinsMap = nextMap;
+          try {
+            localStorage.setItem(LS_KEYS.CHECKINS, JSON.stringify(Array.from(checkinsMap.entries())));
+          } catch (e) {}
+          if (activeTab === 'progress') renderPhotoGallery();
+        }, handleSnapError);
+
+        // 4. Lắng nghe danh sách sao lưu (wh_backups)
+        onSnapshot(query(collection(db, 'wh_backups'), orderBy('timestamp', 'desc'), limit(20)), (snap) => {
+          const list = [];
+          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+          backupsArray = list;
+          if (activeTab === 'backup') renderBackupsList();
+        }, handleSnapError);
+
+        // 5. Lắng nghe nhật ký thao tác (wh_logs)
+        onSnapshot(query(collection(db, 'wh_logs'), orderBy('timestamp', 'desc'), limit(50)), (snap) => {
+          const list = [];
+          snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+          logsArray = list;
+          if (activeTab === 'backup') renderLogsList();
+        }, handleSnapError);
+
+      } catch (err) {
+        console.error('Init Firebase error:', err);
+        handleSnapError(err);
+      }
+    }
+
+    async function persistCurrentShiftToCloud() {
+      try { localStorage.setItem(LS_KEYS.SHIFT, JSON.stringify(currentShift)); } catch (e) {}
+      if (!db) return;
+      await setDoc(doc(db, 'wh_orders', 'current_shift'), {
+        shiftId: currentShift.shiftId,
+        shiftDate: currentShift.shiftDate,
+        fileName: currentShift.fileName,
+        tasksJson: JSON.stringify(currentShift.tasks),
+        updatedAt: Date.now(),
+        updatedBy: session.staffName || 'Kho'
+      });
+    }
+
+    async function writeAuditLog(action, detail) {
+      const now = formatNowDateTimeVN();
+      const entry = {
+        action,
+        detail,
+        staffName: session.staffName || 'Hệ thống',
+        timeStr: now.fullStr,
+        timestamp: Date.now()
+      };
+      logsArray.unshift(entry);
+      if (!db) return;
+      try {
+        await addDoc(collection(db, 'wh_logs'), entry);
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // HIỂN THỊ DANH SÁCH THẺ MẶT HÀNG (TÁCH RIÊNG STORE ID + MẶT HÀNG)
+    // =========================================================================
+    function normalizeTypeOrder(raw) {
+      const val = String(raw || '').trim();
+      if (!val) return 'Gift';
+      const low = val.toLowerCase();
+      if (low.includes('túi') || low.includes('tui') || low.includes('bag') || low.includes('garbage')) return 'Túi rác';
+      if (low.includes('gift') || low.includes('quà')) return 'Gift';
+      if (low.includes('uniform') || low.includes('đồng phục')) return 'Uniform';
+      if (low.includes('member')) return 'Member Fair';
+      if (low.includes('trưng bày') || low.includes('display')) return 'Trưng bày';
+      if (low.includes('posm')) return 'POSM';
+      if (low.includes('normal')) return 'Normal';
+      return val;
+    }
+
+    function isGiftOrStoreUseType(typeOrder) {
+      const low = String(typeOrder || '').toLowerCase();
+      if (low === 'normal') return false;
+      return true;
+    }
+
+    function refreshAllUI() {
+      const total = currentShift.tasks.length;
+      const done = currentShift.tasks.filter(t => t.status === 'completed').length;
+      const pending = total - done;
+
+      const badgePending = document.getElementById('badge-pending-cnt');
+      const badgeDone = document.getElementById('badge-done-cnt');
+      const pillHeader = document.getElementById('header-progress-pill');
+      const sidebarShift = document.getElementById('sidebar-shift-info');
+      const bannerShift = document.getElementById('shift-banner-text');
+
+      if (badgePending) badgePending.textContent = pending;
+      if (badgeDone) badgeDone.textContent = done;
+      if (pillHeader) pillHeader.textContent = `${done}/${total} mặt hàng đã chụp check`;
+      if (sidebarShift) sidebarShift.textContent = `Ca: ${currentShift.fileName}`;
+      if (bannerShift) bannerShift.textContent = `Ca: ${currentShift.fileName} (${currentShift.shiftDate})`;
+
+      // Cập nhật dropdown Trip
+      const tripSelect = document.getElementById('f-trip');
+      if (tripSelect) {
+        const curVal = tripSelect.value;
+        const trips = Array.from(new Set(currentShift.tasks.map(t => t.trip).filter(Boolean))).sort();
+        tripSelect.innerHTML = `<option value="ALL">Trip: Tất cả</option>` +
           trips.map(tr => `<option value="${escAttr(tr)}">${escHtml(tr)}</option>`).join('');
-        if (trips.includes(prevTrip)) tripSel.value = prevTrip;
+        if (trips.includes(curVal)) tripSelect.value = curVal;
       }
 
       renderStoreCards();
-      if (activeTab === 'progress') {
-        renderProgressStats();
-        renderPhotoGallery();
-      }
+      if (activeTab === 'progress') renderProgressAndGallery();
     }
 
-    // =========================================================================
-    // TAB 1: STORE ITEM CARDS, SEARCH & BARCODE SCANNER
-    // =========================================================================
-    window.setStatusPill = function(pill) {
-      currentStatusPill = pill;
+    window.setStatusPill = function(status) {
+      statusPillFilter = status;
       document.querySelectorAll('.status-pill').forEach(btn => {
         const p = btn.getAttribute('data-pill');
-        if (p === pill) {
+        if (p === status) {
           btn.className = 'status-pill px-3 py-1.5 rounded-lg text-xs font-extrabold bg-slate-900 text-white';
         } else if (p === 'pending') {
           btn.className = 'status-pill px-3 py-1.5 rounded-lg text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-200';
@@ -1498,274 +1441,231 @@ function doPost(e) {
 
     window.renderStoreCards = function() {
       const container = document.getElementById('store-cards-container');
-      const kw = (document.getElementById('scan-search-input')?.value || '').trim().toLowerCase();
+      if (!container) return;
+
+      const q = (document.getElementById('scan-search-input')?.value || '').trim().toLowerCase();
       const fGroup = document.getElementById('f-group')?.value || 'GIFT_SU';
       const fLsp = document.getElementById('f-lsp')?.value || 'ALL';
       const fLead = document.getElementById('f-lead')?.value || 'ALL';
       const fTrip = document.getElementById('f-trip')?.value || 'ALL';
 
-      const allItems = Object.values(shiftData.stores || {});
-      const enriched = allItems.map(st => {
-        const dos = Array.isArray(st.dos) ? st.dos : [];
-        const itemType = st.typeOrder || (dos[0]?.typeOrder) || 'Normal';
-        return {
-          ...st,
-          itemKey: st.itemKey || makeItemKey(st.storeId, itemType),
-          typeOrder: itemType,
-          filteredDos: dos,
-          completed: isStoreCompleted(st)
-        };
-      }).filter(st => {
-        if (st.filteredDos.length === 0) return false;
-        const lowType = String(st.typeOrder || '').toLowerCase();
-        if (fGroup === 'GIFT_SU' && lowType === 'normal') return false;
-        if (fGroup !== 'ALL' && fGroup !== 'GIFT_SU' && lowType !== fGroup.toLowerCase()) return false;
-        if (fLsp !== 'ALL' && String(st.lsp || '').toUpperCase() !== fLsp) return false;
-        if (fLead !== 'ALL' && String(st.leadtime || '').toUpperCase() !== fLead) return false;
-        if (fTrip !== 'ALL' && String(st.trip || '') !== fTrip) return false;
-        if (kw) {
-          const matchStore = String(st.storeId || '').toLowerCase().includes(kw) ||
-            String(st.storeName || '').toLowerCase().includes(kw) ||
-            lowType.includes(kw) ||
-            String(st.trip || '').toLowerCase().includes(kw) ||
-            String(st.district || '').toLowerCase().includes(kw);
-          const matchDo = st.filteredDos.some(d => String(d.doCode || '').toLowerCase().includes(kw));
-          if (!matchStore && !matchDo) return false;
+      // Lọc theo nhóm/ca/trip/tìm kiếm trước để đếm pill
+      const baseFiltered = currentShift.tasks.filter(t => {
+        if (fGroup === 'GIFT_SU' && !isGiftOrStoreUseType(t.typeOrder)) return false;
+        if (fGroup !== 'ALL' && fGroup !== 'GIFT_SU' && t.typeOrder.toLowerCase() !== fGroup.toLowerCase()) return false;
+        if (fLsp !== 'ALL' && !String(t.lsp || '').toUpperCase().includes(fLsp)) return false;
+        if (fLead !== 'ALL' && !String(t.leadtime || '').toUpperCase().includes(fLead)) return false;
+        if (fTrip !== 'ALL' && t.trip !== fTrip) return false;
+
+        if (q) {
+          const matchStore = String(t.storeId).toLowerCase().includes(q) || String(t.storeName).toLowerCase().includes(q);
+          const matchType = String(t.typeOrder).toLowerCase().includes(q);
+          const matchTrip = String(t.trip || '').toLowerCase().includes(q);
+          const matchDo = (t.dos || []).some(d => String(d.doNo).toLowerCase().includes(q));
+          if (!matchStore && !matchType && !matchTrip && !matchDo) return false;
         }
         return true;
       });
 
-      // Sắp xếp theo Store ID rồi đến tên Mặt hàng
-      enriched.sort((a, b) => {
-        const cmpStore = String(a.storeId || '').localeCompare(String(b.storeId || ''));
-        if (cmpStore !== 0) return cmpStore;
-        return String(a.typeOrder || '').localeCompare(String(b.typeOrder || ''));
+      const doneBase = baseFiltered.filter(t => t.status === 'completed').length;
+      const pendingBase = baseFiltered.length - doneBase;
+
+      const pAll = document.getElementById('pill-all');
+      const pPend = document.getElementById('pill-pending');
+      const pComp = document.getElementById('pill-completed');
+      if (pAll) pAll.textContent = baseFiltered.length;
+      if (pPend) pPend.textContent = pendingBase;
+      if (pComp) pComp.textContent = doneBase;
+
+      const finalFiltered = baseFiltered.filter(t => {
+        if (statusPillFilter === 'pending') return t.status !== 'completed';
+        if (statusPillFilter === 'completed') return t.status === 'completed';
+        return true;
       });
 
-      const doneList = enriched.filter(s => s.completed);
-      const pendingList = enriched.filter(s => !s.completed);
-
-      document.getElementById('pill-all').textContent = enriched.length;
-      document.getElementById('pill-pending').textContent = pendingList.length;
-      document.getElementById('pill-completed').textContent = doneList.length;
-
-      const visibleList = currentStatusPill === 'pending'
-        ? pendingList
-        : (currentStatusPill === 'completed' ? doneList : enriched);
-
-      if (!visibleList.length) {
-        container.innerHTML = `<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">
-          Không có mặt hàng nào trong danh sách lọc hiện tại. Quản lý có thể vào mục <strong>Nạp Excel 🔒</strong> để nạp file kế hoạch ngày hôm nay.
-        </div>`;
+      if (!currentShift.tasks.length) {
+        container.innerHTML = `
+          <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-2.5">
+            <div class="text-sm font-extrabold text-slate-800">Chưa có dữ liệu đơn hàng trong ca</div>
+            <p class="text-xs text-slate-500">Quản lý vui lòng mở tab <strong>Nạp Excel 🔒</strong> để tải file kế hoạch GS25 Order lên hệ thống.</p>
+          </div>`;
         return;
       }
 
-      container.innerHTML = visibleList.map(st => {
-        const totalQty = st.filteredDos.reduce((sum, d) => sum + (Number(d.qty) || 0), 0);
-        const doBadges = st.filteredDos.map(d =>
-          `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200 text-[11px] font-mono font-bold">DO: ${escHtml(d.doCode)} (${d.qty})</span>`
-        ).join(' ');
-        const checkin = getShiftCheckin(st);
-        const isUrgent = String(st.leadtime || '').toUpperCase() === 'D+0';
+      if (!finalFiltered.length) {
+        container.innerHTML = `
+          <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs font-bold text-slate-400">
+            Không tìm thấy mặt hàng / cửa hàng nào khớp bộ lọc hiện tại.
+          </div>`;
+        return;
+      }
 
-        const statusBadge = st.completed
-          ? `<span class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold shrink-0">✅ Đã xong + Ảnh</span>`
-          : `<span class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-extrabold shrink-0">⏳ Chờ làm & chụp</span>`;
-
-        const remarkHtml = st.remark
-          ? `<div class="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900">📌 ${escHtml(st.remark)}</div>`
-          : '';
-
-        const checkinFooter = checkin
-          ? `<span class="text-emerald-700 font-extrabold">📸 ${escHtml(checkin.staffName || '')} · ${escHtml(checkin.createdAtStr || '')}</span>`
-          : `<span class="text-slate-600 font-extrabold">Chạm làm & chụp ảnh ${escHtml(st.typeOrder)} →</span>`;
+      container.innerHTML = finalFiltered.map(t => {
+        const isDone = t.status === 'completed';
+        const isD0 = String(t.leadtime || '').toUpperCase().includes('D+0');
+        const typeBadgeColor = t.typeOrder === 'Túi rác'
+          ? 'bg-sky-100 text-sky-900 border-sky-300'
+          : (t.typeOrder === 'Gift' ? 'bg-purple-100 text-purple-900 border-purple-300' : 'bg-amber-100 text-amber-900 border-amber-300');
 
         return `
-          <div onclick="openWorkModal('${escAttr(st.itemKey)}')" class="bg-white rounded-2xl border-2 ${st.completed ? 'border-emerald-400 bg-emerald-50/20' : 'border-slate-200 hover:border-emerald-500'} p-4 shadow-sm cursor-pointer transition flex flex-col justify-between gap-3">
-            <div class="space-y-2">
-              <div class="flex items-start justify-between gap-2">
+          <div onclick="openWorkModal('${escAttr(t.taskKey)}')" class="bg-white rounded-2xl border-2 ${isDone ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200 hover:border-emerald-500'} p-3.5 shadow-sm cursor-pointer transition flex flex-col justify-between gap-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 space-y-1">
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <span class="px-2.5 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-black">${escHtml(st.storeId)}</span>
-                  <span class="px-2.5 py-0.5 rounded-lg text-xs font-black border uppercase ${getTypeColor(st.typeOrder)}">${escHtml(st.typeOrder)}</span>
-                  ${st.trip ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-bold">${escHtml(st.trip)}</span>` : ''}
-                  ${st.lsp ? `<span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[11px] font-bold">${escHtml(st.lsp)}</span>` : ''}
-                  ${isUrgent ? `<span class="px-2 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold">D+0</span>` : ''}
+                  <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-xs font-black">${escHtml(t.storeId)}</span>
+                  <span class="px-2 py-0.5 rounded-lg border text-xs font-black uppercase ${typeBadgeColor}">${escHtml(t.typeOrder)}</span>
+                  ${t.trip ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-bold">${escHtml(t.trip)}</span>` : ''}
+                  ${isD0 ? `<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-extrabold">D+0</span>` : ''}
                 </div>
-                ${statusBadge}
+                <div class="text-sm font-extrabold text-slate-900 truncate">${escHtml(t.storeName || t.storeId)}</div>
               </div>
 
-              <div>
-                <h3 class="text-sm font-extrabold text-slate-900 leading-snug">${escHtml(st.storeName)}</h3>
-                ${st.address ? `<p class="text-[11px] text-slate-500 truncate mt-0.5">${escHtml(st.address)}${st.district ? ' · ' + escHtml(st.district) : ''}</p>` : ''}
-              </div>
-
-              <div class="flex flex-wrap gap-1.5 pt-0.5">${doBadges}</div>
-              ${remarkHtml}
+              <span class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold shrink-0 ${isDone ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-900'}">
+                ${isDone ? '✅ Đã chụp' : '⏳ Chờ làm'}
+              </span>
             </div>
 
-            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px]">
-              <span class="font-extrabold text-slate-700">${st.filteredDos.length} DO · Tổng SL: <span class="text-emerald-700">${totalQty}</span></span>
-              ${checkinFooter}
+            ${t.remark ? `<div class="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900 truncate">⚠️ ${escHtml(t.remark)}</div>` : ''}
+
+            <div class="flex items-center justify-between text-xs pt-2 border-t border-slate-100">
+              <div class="text-slate-600 font-semibold">
+                <span>${(t.dos || []).length} DO</span> · <strong class="text-slate-900">SL: ${t.totalQty}</strong>
+                ${t.lsp ? ` · <span>${escHtml(t.lsp)}</span>` : ''}
+              </div>
+              <div class="font-extrabold ${isDone ? 'text-emerald-700' : 'text-blue-600'}">
+                ${isDone ? `NV: ${escHtml(t.staffName || '')}` : 'Bấm làm & chụp →'}
+              </div>
             </div>
           </div>
         `;
       }).join('');
     };
 
+    // =========================================================================
+    // QUÉT BARCODE & CAMERA QR
+    // =========================================================================
     window.handleQuickScanOrSearch = function() {
-      const raw = (document.getElementById('scan-search-input')?.value || '').trim().toUpperCase();
+      const inp = document.getElementById('scan-search-input');
+      const raw = (inp?.value || '').trim().toLowerCase();
       if (!raw) return;
-      const items = Object.values(shiftData.stores || {});
 
-      // Ưu tiên khớp chính xác mã vạch DO
-      const matchedByDo = items.find(st =>
-        Array.isArray(st.dos) && st.dos.some(d => String(d.doCode || '').toUpperCase() === raw)
+      // Tìm khớp chính xác DO hoặc Store ID
+      const exactDoMatches = currentShift.tasks.filter(t =>
+        (t.dos || []).some(d => String(d.doNo).trim().toLowerCase() === raw)
       );
-      if (matchedByDo) {
-        openWorkModal(matchedByDo.itemKey || makeItemKey(matchedByDo.storeId, matchedByDo.typeOrder));
+      if (exactDoMatches.length === 1) {
+        openWorkModal(exactDoMatches[0].taskKey);
         return;
       }
 
-      // Khớp theo Store ID
-      const matchedByStore = items.filter(st => String(st.storeId || '').toUpperCase() === raw);
-      if (matchedByStore.length === 1) {
-        openWorkModal(matchedByStore[0].itemKey || makeItemKey(matchedByStore[0].storeId, matchedByStore[0].typeOrder));
-      } else if (matchedByStore.length > 1) {
+      const exactStoreMatches = currentShift.tasks.filter(t =>
+        String(t.storeId).trim().toLowerCase() === raw
+      );
+      if (exactStoreMatches.length === 1) {
+        openWorkModal(exactStoreMatches[0].taskKey);
+        return;
+      } else if (exactStoreMatches.length > 1) {
         renderStoreCards();
-        showToast(`Cửa hàng ${raw} có ${matchedByStore.length} mặt hàng riêng. Hãy bấm vào mặt hàng cần làm!`);
-      } else {
-        renderStoreCards();
-        showToast(`Đã lọc theo từ khóa "${raw}"`);
+        showToast(`Cửa hàng ${raw.toUpperCase()} có ${exactStoreMatches.length} mặt hàng tách riêng. Hãy chọn mặt hàng cần làm!`, 'info');
+        return;
       }
+
+      renderStoreCards();
     };
 
     window.toggleBarcodeScanner = async function() {
       const box = document.getElementById('qr-scanner-box');
-      if (!box.classList.contains('hidden')) {
+      if (isQrScanning) {
         stopBarcodeScanner();
         return;
       }
-      if (typeof Html5Qrcode === 'undefined') {
-        showToast('Trình duyệt chưa tải được thư viện quét mã!', 'error');
-        return;
-      }
-      box.classList.remove('hidden');
+      box?.classList.remove('hidden');
       try {
-        html5QrInstance = new Html5Qrcode('qr-reader');
-        await html5QrInstance.start(
+        html5QrScanner = new Html5Qrcode('qr-reader');
+        isQrScanning = true;
+        await html5QrScanner.start(
           { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 240, height: 140 } },
+          { fps: 10, qrbox: { width: 250, height: 160 } },
           (decodedText) => {
-            const code = String(decodedText || '').trim().toUpperCase();
-            if (code) {
-              document.getElementById('scan-search-input').value = code;
-              stopBarcodeScanner();
-              handleQuickScanOrSearch();
-            }
+            const inp = document.getElementById('scan-search-input');
+            if (inp) inp.value = decodedText.trim();
+            stopBarcodeScanner();
+            handleQuickScanOrSearch();
           },
           () => {}
         );
       } catch (err) {
-        box.classList.add('hidden');
-        showToast('Không mở được camera quét mã. Hãy kiểm tra quyền Camera!', 'error');
+        isQrScanning = false;
+        box?.classList.add('hidden');
+        showToast('Không thể mở camera quét mã trên thiết bị này!', 'error');
       }
     };
 
     window.stopBarcodeScanner = async function() {
       const box = document.getElementById('qr-scanner-box');
-      box.classList.add('hidden');
-      if (html5QrInstance) {
+      box?.classList.add('hidden');
+      if (html5QrScanner && isQrScanning) {
         try {
-          await html5QrInstance.stop();
-          html5QrInstance.clear();
+          await html5QrScanner.stop();
+          html5QrScanner.clear();
         } catch (e) {}
-        html5QrInstance = null;
       }
+      isQrScanning = false;
     };
 
     // =========================================================================
-    // MODAL: BƯỚC 1 KIỂM ĐẾM MẶT HÀNG -> BƯỚC 2 BẮT BUỘC CHỤP CHECK + WATERMARK
+    // MODAL LÀM HÀNG & BẮT BUỘC CHỤP ẢNH TỪNG MẶT HÀNG
     // =========================================================================
-    function setFinalSaveButtonReady(isReady) {
-      const btn = document.getElementById('btn-final-save-photo');
-      if (!btn) return;
-      if (isReady) {
-        btn.disabled = false;
-        btn.className = 'px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-md cursor-pointer transition';
-        btn.textContent = '✅ Lưu ảnh & Hoàn tất';
-      } else {
-        btn.disabled = true;
-        btn.className = 'px-5 py-2.5 rounded-xl bg-slate-300 text-slate-500 text-xs font-extrabold cursor-not-allowed transition';
-        btn.textContent = '🔒 Chụp ảnh mới được nộp';
-      }
-    }
+    window.openWorkModal = function(taskKey) {
+      const task = currentShift.tasks.find(t => t.taskKey === taskKey);
+      if (!task) return;
 
-    window.openWorkModal = function(itemKey) {
-      const st = shiftData.stores?.[itemKey];
-      if (!st) return;
+      activeWorkTaskKey = taskKey;
+      pendingWatermarkedDataUrl = '';
 
-      currentWorkStoreId = itemKey;
-      draftDos = (Array.isArray(st.dos) ? st.dos : []).map(d => ({
-        ...d,
-        checked: Boolean(d.checked)
-      }));
-      draftWatermarkedPhoto = '';
+      document.getElementById('wm-store-id').textContent = task.storeId;
+      document.getElementById('wm-type-badge').textContent = task.typeOrder;
+      document.getElementById('wm-trip-badge').textContent = task.trip || 'NO TRIP';
+      document.getElementById('wm-store-name').textContent = task.storeName || task.storeId;
 
-      const itemType = st.typeOrder || (draftDos[0]?.typeOrder) || 'Mặt hàng';
-
-      document.getElementById('wm-store-id').textContent = st.storeId;
-      const typeBadge = document.getElementById('wm-type-badge');
-      if (typeBadge) typeBadge.textContent = itemType;
-      document.getElementById('wm-trip-badge').textContent = st.trip || 'NO TRIP';
       const leadBadge = document.getElementById('wm-lead-badge');
-      if (String(st.leadtime || '').toUpperCase() === 'D+0') {
+      if (String(task.leadtime || '').toUpperCase().includes('D+0')) {
         leadBadge.classList.remove('hidden');
       } else {
         leadBadge.classList.add('hidden');
       }
-      document.getElementById('wm-store-name').textContent = st.storeName;
-
-      const proceedBtn = document.getElementById('wm-proceed-btn');
-      if (proceedBtn) proceedBtn.textContent = `Xác nhận xong ${itemType} → Chụp ảnh 📸`;
-
-      const step2Prompt = document.getElementById('wm-step2-prompt');
-      if (step2Prompt) step2Prompt.textContent = `Bắt buộc chụp ảnh mặt hàng "${itemType}" của ${st.storeId} để hoàn tất đơn`;
 
       const remarkBox = document.getElementById('wm-remark-box');
-      if (st.remark) {
-        remarkBox.textContent = `📌 Ghi chú đơn: ${st.remark}`;
+      if (task.remark) {
+        remarkBox.textContent = `⚠️ Ghi chú đơn: ${task.remark}`;
         remarkBox.classList.remove('hidden');
       } else {
         remarkBox.classList.add('hidden');
       }
 
-      renderWorkModalDoList();
+      // Render danh sách DO của riêng mặt hàng này
+      renderWorkModalDoList(task);
 
-      // Hiển thị ảnh cũ nếu mặt hàng này trong ca đã chụp
-      const existingCheckin = getShiftCheckin(st);
-      const exBox = document.getElementById('wm-existing-photo-box');
-      if (existingCheckin && existingCheckin.imageBase64) {
-        document.getElementById('wm-existing-photo-img').src = existingCheckin.imageBase64;
-        exBox.classList.remove('hidden');
+      // Ảnh cũ (nếu mặt hàng này đã chụp trước đó)
+      const existingBox = document.getElementById('wm-existing-photo-box');
+      const existingImg = document.getElementById('wm-existing-photo-img');
+      if (task.photoDataUrl) {
+        existingImg.src = task.photoDataUrl;
+        existingBox.classList.remove('hidden');
       } else {
-        exBox.classList.add('hidden');
+        existingBox.classList.add('hidden');
       }
 
-      // Reset về Bước 1 & khóa nút nộp cho đến khi chụp ảnh mới
+      document.getElementById('wm-photo-note').value = task.photoNote || '';
+      resetPhotoCaptureUI();
       switchWorkModalStep(1);
-      setFinalSaveButtonReady(false);
-      document.getElementById('wm-photo-note').value = existingCheckin?.note || '';
-      document.getElementById('wm-photo-preview-wrap').classList.add('hidden');
-      document.getElementById('wm-capture-controls').classList.remove('hidden');
-      stopLiveCameraStream();
-
       document.getElementById('work-modal').classList.remove('hidden');
     };
 
     window.closeWorkModal = function() {
       stopLiveCameraStream();
       document.getElementById('work-modal').classList.add('hidden');
-      currentWorkStoreId = null;
+      activeWorkTaskKey = null;
     };
 
     window.switchWorkModalStep = function(step) {
@@ -1776,6 +1676,7 @@ function doPost(e) {
       const f1 = document.getElementById('wm-footer-step1');
 
       if (step === 1) {
+        stopLiveCameraStream();
         s1Tab.className = 'py-2.5 px-3 text-center border-b-2 border-emerald-600 text-emerald-700 bg-white';
         s2Tab.className = 'py-2.5 px-3 text-center border-b-2 border-transparent text-slate-400';
         s1Body.classList.remove('hidden');
@@ -1788,90 +1689,107 @@ function doPost(e) {
         s2Body.classList.remove('hidden');
         f1.classList.add('hidden');
       }
-    }
+    };
 
-    function renderWorkModalDoList() {
-      document.getElementById('wm-do-count').textContent = draftDos.length;
+    function renderWorkModalDoList(task) {
+      const dos = task.dos || [];
+      document.getElementById('wm-do-count').textContent = dos.length;
       const listEl = document.getElementById('wm-do-list');
-      listEl.innerHTML = draftDos.map((d, idx) => `
-        <label class="flex items-center justify-between gap-3 p-3 rounded-2xl border-2 ${d.checked ? 'border-emerald-500 bg-emerald-50/40' : 'border-slate-200 bg-slate-50'} cursor-pointer transition">
+      listEl.innerHTML = dos.map((d, idx) => `
+        <label class="flex items-center justify-between p-3 rounded-2xl border-2 ${d.checked ? 'border-emerald-500 bg-emerald-50/50' : 'border-slate-200 bg-white'} cursor-pointer transition">
           <div class="flex items-center gap-3 min-w-0">
-            <input type="checkbox" ${d.checked ? 'checked' : ''} onchange="toggleWmDo(${idx}, this.checked)" class="w-5 h-5 accent-emerald-600 rounded shrink-0" />
+            <input type="checkbox" ${d.checked ? 'checked' : ''} onchange="wmToggleDo(${idx})" class="w-5 h-5 accent-emerald-600 rounded shrink-0" />
             <div class="min-w-0">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="text-xs font-black text-slate-900 font-mono">${escHtml(d.doCode)}</span>
-                <span class="px-2 py-0.5 rounded text-[10px] font-extrabold border ${getTypeColor(d.typeOrder)}">${escHtml(d.typeOrder)}</span>
-              </div>
-              <div class="text-[11px] text-slate-500 mt-0.5">
-                SL: <strong class="text-slate-900">${d.qty}</strong> · Trọng lượng: ${d.weight || 0}kg${d.loadingTime ? ' · Load: ' + escHtml(d.loadingTime) : ''}
-              </div>
+              <div class="text-xs sm:text-sm font-extrabold text-slate-900 truncate">${escHtml(d.doNo)}</div>
+              <div class="text-[11px] font-semibold text-slate-500">Mặt hàng: ${escHtml(task.typeOrder)}</div>
             </div>
           </div>
-          <span class="text-xs font-extrabold ${d.checked ? 'text-emerald-600' : 'text-slate-400'} shrink-0">
-            ${d.checked ? '✓ Đủ' : 'Chưa check'}
-          </span>
+          <span class="px-2.5 py-1 rounded-xl bg-slate-900 text-white text-xs font-extrabold shrink-0">SL: ${d.qty}</span>
         </label>
       `).join('');
     }
 
-    window.toggleWmDo = function(idx, checked) {
-      if (draftDos[idx]) {
-        draftDos[idx].checked = checked;
-        renderWorkModalDoList();
-      }
+    window.wmToggleDo = function(idx) {
+      const task = currentShift.tasks.find(t => t.taskKey === activeWorkTaskKey);
+      if (!task || !task.dos[idx]) return;
+      task.dos[idx].checked = !task.dos[idx].checked;
+      renderWorkModalDoList(task);
     };
 
     window.wmCheckAllDos = function() {
-      draftDos.forEach(d => { d.checked = true; });
-      renderWorkModalDoList();
+      const task = currentShift.tasks.find(t => t.taskKey === activeWorkTaskKey);
+      if (!task) return;
+      task.dos.forEach(d => { d.checked = true; });
+      renderWorkModalDoList(task);
     };
 
     window.proceedToMandatoryPhotoStep = function() {
-      const unchecked = draftDos.filter(d => !d.checked);
-      if (unchecked.length > 0) {
-        showToast(`Còn ${unchecked.length} mã DO chưa tích xác nhận đủ!`, 'warning');
+      const task = currentShift.tasks.find(t => t.taskKey === activeWorkTaskKey);
+      if (!task) return;
+
+      const allChecked = (task.dos || []).every(d => d.checked);
+      if (!allChecked) {
+        showToast('Vui lòng tích chọn đủ tất cả mã DO của mặt hàng này trước khi chụp ảnh!', 'warning');
         return;
+      }
+
+      const promptEl = document.getElementById('wm-step2-prompt');
+      if (promptEl) {
+        promptEl.textContent = `Bắt buộc chụp ảnh mặt hàng [${task.typeOrder}] của ${task.storeId} để nộp hoàn tất`;
       }
       switchWorkModalStep(2);
     };
 
+    function resetPhotoCaptureUI() {
+      pendingWatermarkedDataUrl = '';
+      document.getElementById('wm-capture-controls')?.classList.remove('hidden');
+      document.getElementById('wm-live-cam-wrap')?.classList.add('hidden');
+      document.getElementById('wm-photo-preview-wrap')?.classList.add('hidden');
+
+      const saveBtn = document.getElementById('btn-final-save-photo');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '🔒 Chụp ảnh mới được nộp';
+        saveBtn.className = 'px-5 py-2.5 rounded-xl bg-slate-300 text-slate-500 cursor-not-allowed text-xs font-extrabold transition';
+      }
+    }
+
+    window.retakeWorkPhoto = function() {
+      resetPhotoCaptureUI();
+    };
+
     window.handleWorkPhotoFile = function(event) {
-      const file = event.target.files?.[0];
+      const file = event.target?.files?.[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = (e) => {
-        applyWatermarkAndPreview(e.target.result);
+        applyWatermarkToDataUrl(e.target.result);
       };
       reader.readAsDataURL(file);
       event.target.value = '';
     };
 
     window.startLiveCameraStream = async function() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        showToast('Thiết bị không hỗ trợ khung ngắm trực tiếp, hãy dùng nút Chụp ảnh xác nhận!', 'warning');
-        return;
-      }
       try {
-        activeMediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
+        liveVideoStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 960 } },
           audio: false
         });
         const video = document.getElementById('wm-live-video');
-        video.srcObject = activeMediaStream;
-        document.getElementById('wm-live-cam-wrap').classList.remove('hidden');
-        document.getElementById('wm-capture-controls').classList.add('hidden');
+        video.srcObject = liveVideoStream;
+        document.getElementById('wm-capture-controls')?.classList.add('hidden');
+        document.getElementById('wm-live-cam-wrap')?.classList.remove('hidden');
       } catch (err) {
-        showToast('Không thể truy cập camera trực tiếp. Vui lòng cấp quyền Camera!', 'error');
+        showToast('Không mở được camera trực tiếp. Hãy bấm nút "📸 Chụp ảnh xác nhận"!', 'warning');
       }
     };
 
     window.stopLiveCameraStream = function() {
-      if (activeMediaStream) {
-        activeMediaStream.getTracks().forEach(t => t.stop());
-        activeMediaStream = null;
+      if (liveVideoStream) {
+        liveVideoStream.getTracks().forEach(tr => tr.stop());
+        liveVideoStream = null;
       }
-      const wrap = document.getElementById('wm-live-cam-wrap');
-      if (wrap) wrap.classList.add('hidden');
+      document.getElementById('wm-live-cam-wrap')?.classList.add('hidden');
     };
 
     window.snapFromLiveVideo = function() {
@@ -1880,23 +1798,24 @@ function doPost(e) {
       const canvas = document.createElement('canvas');
       canvas.width = video.videoWidth;
       canvas.height = video.videoHeight;
-      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
-      const rawDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      canvas.getContext('2d').drawImage(video, 0, 0);
       stopLiveCameraStream();
-      applyWatermarkAndPreview(rawDataUrl);
+      applyWatermarkToDataUrl(canvas.toDataURL('image/jpeg', 0.9));
     };
 
-    function applyWatermarkAndPreview(dataUrl) {
-      const st = shiftData.stores?.[currentWorkStoreId];
-      if (!st) return;
-      const itemType = st.typeOrder || (st.dos?.[0]?.typeOrder) || 'MẶT HÀNG';
+    function applyWatermarkToDataUrl(rawSrc) {
+      const task = currentShift.tasks.find(t => t.taskKey === activeWorkTaskKey);
+      if (!task) return;
 
       const img = new Image();
       img.onload = () => {
-        const maxW = 960;
-        const scale = img.width > maxW ? maxW / img.width : 1;
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
+        const maxDim = 960;
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+          else { w = Math.round((w * maxDim) / h); h = maxDim; }
+        }
 
         const canvas = document.createElement('canvas');
         canvas.width = w;
@@ -1904,308 +1823,115 @@ function doPost(e) {
         const ctx = canvas.getContext('2d');
         ctx.drawImage(img, 0, 0, w, h);
 
-        // Thanh Watermark đáy ảnh (ghi rõ Store ID + Mặt hàng)
-        const barH = Math.max(54, Math.round(h * 0.11));
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+        // Đóng dấu thông tin Store ID + Mặt hàng + Ngày giờ + NV
+        const now = formatNowDateTimeVN();
+        const barH = Math.max(46, Math.round(h * 0.085));
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
         ctx.fillRect(0, h - barH, w, barH);
 
-        const fontSizeMain = Math.max(13, Math.round(w * 0.022));
-        const fontSizeSub = Math.max(11, Math.round(w * 0.018));
+        const fontSize = Math.max(13, Math.round(barH * 0.34));
         ctx.fillStyle = '#34d399';
-        ctx.font = `bold ${fontSizeMain}px Inter, sans-serif`;
-        ctx.fillText(`GS25 WH · ${st.storeId} [${itemType.toUpperCase()}] - ${st.storeName}`, 14, h - barH + fontSizeMain + 6);
+        ctx.font = `800 ${fontSize}px Inter, sans-serif`;
+        ctx.fillText(`GS25 WH · ${task.storeId} [${task.typeOrder.toUpperCase()}] · ${task.storeName || ''}`, 12, h - barH + fontSize + 4);
 
         ctx.fillStyle = '#f8fafc';
-        ctx.font = `600 ${fontSizeSub}px Inter, sans-serif`;
-        const stamp = `NV: ${session.staffName || 'NV Kho'} · ${new Date().toLocaleString('vi-VN')}${st.trip ? ' · ' + st.trip : ''}`;
-        ctx.fillText(stamp, 14, h - 10);
+        ctx.font = `600 ${Math.max(11, fontSize - 2)}px Inter, sans-serif`;
+        ctx.fillText(`${now.fullStr}  |  SL: ${task.totalQty}  |  NV: ${session.staffName || 'Kho'}`, 12, h - 10);
 
-        draftWatermarkedPhoto = canvas.toDataURL('image/jpeg', 0.68);
-        const approxKb = Math.round((draftWatermarkedPhoto.length * 3) / 4 / 1024);
+        const compressed = canvas.toDataURL('image/jpeg', 0.72);
+        pendingWatermarkedDataUrl = compressed;
 
-        document.getElementById('wm-watermarked-img').src = draftWatermarkedPhoto;
-        document.getElementById('wm-photo-size-tag').textContent = `${w}x${h} · ~${approxKb} KB`;
-        document.getElementById('wm-capture-controls').classList.add('hidden');
-        document.getElementById('wm-photo-preview-wrap').classList.remove('hidden');
-        setFinalSaveButtonReady(true);
+        const kb = Math.round((compressed.length * 3) / 4 / 1024);
+        document.getElementById('wm-watermarked-img').src = compressed;
+        document.getElementById('wm-photo-size-tag').textContent = `${w}x${h} · ${kb} KB`;
+        document.getElementById('wm-capture-controls')?.classList.add('hidden');
+        document.getElementById('wm-photo-preview-wrap')?.classList.remove('hidden');
+
+        const saveBtn = document.getElementById('btn-final-save-photo');
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = '✅ Lưu ảnh & Hoàn tất';
+          saveBtn.className = 'px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-md shadow-emerald-600/25 cursor-pointer transition';
+        }
       };
-      img.src = dataUrl;
+      img.src = rawSrc;
     }
-
-    window.retakeWorkPhoto = function() {
-      draftWatermarkedPhoto = '';
-      setFinalSaveButtonReady(false);
-      document.getElementById('wm-photo-preview-wrap').classList.add('hidden');
-      document.getElementById('wm-capture-controls').classList.remove('hidden');
-    };
 
     window.savePhotoAndCompleteStore = async function() {
-      const st = shiftData.stores?.[currentWorkStoreId];
-      if (!st) return;
-      if (!draftWatermarkedPhoto) {
-        showToast('Bắt buộc phải chụp ảnh xác nhận mặt hàng trước khi nộp hoàn tất!', 'warning');
+      const task = currentShift.tasks.find(t => t.taskKey === activeWorkTaskKey);
+      if (!task) return;
+
+      if (!pendingWatermarkedDataUrl) {
+        showToast('Bắt buộc phải chụp ảnh xác nhận mặt hàng trước khi nộp!', 'error');
         return;
       }
 
-      const btn = document.getElementById('btn-final-save-photo');
-      btn.disabled = true;
-      btn.textContent = 'Đang lưu ảnh...';
+      const saveBtn = document.getElementById('btn-final-save-photo');
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '⏳ Đang lưu...';
+      }
 
-      const note = document.getElementById('wm-photo-note').value.trim();
-      const nowObj = new Date();
-      const nowStr = nowObj.toLocaleString('vi-VN');
-      const nowTs = nowObj.getTime();
-      const activeShiftId = shiftData.shiftId || 'legacy_shift';
-      const activeShiftDate = shiftData.shiftDate || nowObj.toLocaleDateString('vi-VN');
-      const itemType = st.typeOrder || (draftDos[0]?.typeOrder) || 'General';
-      const itemKey = st.itemKey || makeItemKey(st.storeId, itemType);
-      const docKey = `${activeShiftId}__${itemKey}`;
-      const totalQty = draftDos.reduce((sum, d) => sum + (Number(d.qty) || 0), 0);
+      const now = formatNowDateTimeVN();
+      const note = (document.getElementById('wm-photo-note')?.value || '').trim();
 
-      const checkinPayload = {
-        id: docKey,
-        shiftId: activeShiftId,
-        shiftDate: activeShiftDate,
-        shiftFileName: shiftData.fileName || 'Ca hiện tại',
-        itemKey,
-        storeId: st.storeId,
-        typeOrder: itemType,
-        storeName: st.storeName,
-        trip: st.trip || '',
-        totalQty,
+      task.status = 'completed';
+      task.staffName = session.staffName || 'Kho';
+      task.completedAt = Date.now();
+      task.completedDateStr = now.dateStr;
+      task.completedTimeStr = now.timeStr;
+      task.photoDataUrl = pendingWatermarkedDataUrl;
+      task.photoNote = note;
+
+      const checkinId = sanitizeId(`${currentShift.shiftId}_${task.taskKey}`);
+      const checkinRecord = {
+        id: checkinId,
+        shiftId: currentShift.shiftId,
+        shiftDate: currentShift.shiftDate,
+        shiftFileName: currentShift.fileName,
+        taskKey: task.taskKey,
+        storeId: task.storeId,
+        storeName: task.storeName,
+        typeOrder: task.typeOrder,
+        trip: task.trip || '',
+        totalQty: task.totalQty || 0,
+        staffName: task.staffName,
+        workDate: now.dateStr,
+        workTime: now.timeStr,
         note,
-        imageBase64: draftWatermarkedPhoto,
-        staffName: session.staffName || 'NV Kho',
-        createdAtStr: nowStr,
-        createdAt: nowTs
+        photoDataUrl: pendingWatermarkedDataUrl,
+        timestamp: Date.now()
       };
 
-      // Lưu đệm cục bộ ngay lập tức (Offline-First)
-      checkinsMap[docKey] = checkinPayload;
-      try { localStorage.setItem(LS_CHECKINS_CACHE, JSON.stringify(checkinsMap)); } catch (e) {}
+      checkinsMap.set(checkinId, checkinRecord);
+      try {
+        localStorage.setItem(LS_KEYS.CHECKINS, JSON.stringify(Array.from(checkinsMap.entries())));
+      } catch (e) {}
 
-      shiftData.stores[itemKey] = {
-        ...st,
-        itemKey,
-        typeOrder: itemType,
-        dos: draftDos.map(d => ({ ...d, checked: true })),
-        status: 'completed',
-        completedBy: session.staffName || 'NV Kho',
-        completedAtStr: nowStr,
-        completedAt: nowTs
-      };
-      try { localStorage.setItem(LS_SHIFT_CACHE, JSON.stringify(shiftData)); } catch (e) {}
+      try {
+        await persistCurrentShiftToCloud();
+        if (db) {
+          await setDoc(doc(db, 'wh_checkins', checkinId), checkinRecord);
+        }
+        await writeAuditLog('HOÀN TẤT & CHỤP CHECK', `${task.storeId} [${task.typeOrder}] (${task.storeName})`);
+        showToast(`Đã lưu ảnh & hoàn tất ${task.storeId} [${task.typeOrder}]!`);
+      } catch (err) {
+        console.error(err);
+        showToast('Đã lưu trên máy (đang chờ mạng đồng bộ lên Firebase).', 'warning');
+      }
 
       closeWorkModal();
-      refreshUI();
-
-      try {
-        await Promise.all([
-          setDoc(doc(db, 'wh_checkins', docKey), checkinPayload),
-          setDoc(doc(db, 'wh_orders', 'current_shift'), shiftData)
-        ]);
-        await writeAuditLog('HOÀN TẤT & CHỤP CHECK', `${st.storeId} [${itemType}] (${st.storeName})`);
-        showToast(`Đã lưu ảnh & hoàn tất ${st.storeId} [${itemType}]!`);
-      } catch (err) {
-        showToast(`Đã lưu cục bộ ${st.storeId} [${itemType}] (tự đồng bộ khi có mạng)!`, 'warning');
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = '✅ Lưu ảnh & Hoàn tất';
-        }
-      }
-    };
-
-    function splitDateAndTimeStr(createdAtStr, fallbackDate) {
-      const raw = String(createdAtStr || '').trim();
-      if (!raw) return { workDate: fallbackDate || '', workTime: '' };
-      const dateMatch = raw.match(/\d{1,2}\/\d{1,2}\/\d{4}/);
-      const timeMatch = raw.match(/\d{1,2}:\d{2}(?::\d{2})?/);
-      return {
-        workDate: dateMatch ? dateMatch[0] : (fallbackDate || raw),
-        workTime: timeMatch ? timeMatch[0] : ''
-      };
-    }
-
-    function getTargetGalleryPhotosForGsheet() {
-      const kw = (document.getElementById('gallery-filter-input')?.value || '').trim().toLowerCase();
-      const selectedShift = document.getElementById('gallery-shift-filter')?.value || 'CURRENT';
-      return getFilteredGalleryPhotos(selectedShift, kw);
-    }
-
-    window.openGsheetScriptModal = function(sourceMode = 'SHIFT') {
-      const savedUrl = localStorage.getItem('wh_gs25_webhook_url') || '';
-      const inp = document.getElementById('gsheet-webhook-url');
-      if (inp && savedUrl) inp.value = savedUrl;
-
-      const prog = document.getElementById('gsheet-push-progress');
-      if (prog) prog.classList.add('hidden');
-
-      const filteredPhotos = getTargetGalleryPhotosForGsheet();
-      const allShiftItems = Object.values(shiftData.stores || {});
-
-      const lblPhotos = document.getElementById('gsheet-scope-photos-label');
-      const lblAll = document.getElementById('gsheet-scope-all-label');
-      if (lblPhotos) {
-        lblPhotos.textContent = `Chỉ đẩy các cửa hàng ĐÃ CHỤP ẢNH trong danh sách đang lọc (${filteredPhotos.length} ảnh)`;
-      }
-      if (lblAll) {
-        lblAll.textContent = `Đẩy toàn bộ danh sách ca hiện tại (${allShiftItems.length} dòng, gồm cả đơn chưa chụp)`;
-      }
-
-      const radioPhotos = document.querySelector('input[name="gsheetExportScope"][value="PHOTOS_ONLY"]');
-      const radioAll = document.querySelector('input[name="gsheetExportScope"][value="ALL_SHIFT"]');
-      if (sourceMode === 'GALLERY' || filteredPhotos.length > 0) {
-        if (radioPhotos) radioPhotos.checked = true;
-      } else if (radioAll) {
-        radioAll.checked = true;
-      }
-
-      document.getElementById('gsheet-script-modal').classList.remove('hidden');
-    };
-
-    window.copyAppsScriptCode = function() {
-      const pre = document.getElementById('apps-script-code');
-      if (!pre) return;
-      const ta = document.createElement('textarea');
-      ta.value = pre.textContent;
-      ta.style.position = 'fixed';
-      ta.style.left = '-9999px';
-      document.body.appendChild(ta);
-      ta.select();
-      try {
-        document.execCommand('copy');
-        showToast('Đã copy mã Google Apps Script!');
-      } catch (e) {}
-      document.body.removeChild(ta);
-    };
-
-    window.pushCurrentShiftToGoogleSheets = async function() {
-      let webhookUrl = (document.getElementById('gsheet-webhook-url')?.value || '').trim();
-      if (!webhookUrl) {
-        showToast('Vui lòng dán URL Web App của Google Sheets trước!', 'warning');
-        return;
-      }
-      webhookUrl = webhookUrl.replace(/\/macros\/u\/\d+\/s\//, '/macros/s/');
-      const urlInp = document.getElementById('gsheet-webhook-url');
-      if (urlInp) urlInp.value = webhookUrl;
-      try { localStorage.setItem('wh_gs25_webhook_url', webhookUrl); } catch (e) {}
-
-      const scope = document.querySelector('input[name="gsheetExportScope"]:checked')?.value || 'PHOTOS_ONLY';
-      const defaultDate = shiftData.shiftDate || new Date().toLocaleDateString('vi-VN');
-      let exportRows = [];
-      let sheetTitle = defaultDate;
-
-      if (scope === 'PHOTOS_ONLY') {
-        const photos = getTargetGalleryPhotosForGsheet();
-        if (!photos.length) {
-          showToast('Không có ảnh chụp nào trong bộ lọc hiện tại để đẩy!', 'warning');
-          return;
-        }
-        const uniqueDates = Array.from(new Set(photos.map(p => p.shiftDate).filter(Boolean)));
-        sheetTitle = uniqueDates.length === 1 ? uniqueDates[0] : `AnhCheck_${defaultDate}`;
-        exportRows = photos.map(p => {
-          const dt = splitDateAndTimeStr(p.createdAtStr, p.shiftDate || defaultDate);
-          const matchedStore = shiftData.stores?.[p.itemKey || ''];
-          const fallbackQty = matchedStore && Array.isArray(matchedStore.dos)
-            ? matchedStore.dos.reduce((s, d) => s + (Number(d.qty) || 0), 0)
-            : 0;
-          return {
-            workDate: dt.workDate,
-            workTime: dt.workTime,
-            storeId: p.storeId,
-            storeName: p.storeName,
-            typeOrder: p.typeOrder || '',
-            trip: p.trip || '',
-            totalQty: p.totalQty !== undefined ? p.totalQty : fallbackQty,
-            status: 'Đã xong + Ảnh',
-            staffName: p.staffName || '',
-            timeStr: p.createdAtStr || '',
-            note: p.note || '',
-            imageBase64: p.imageBase64 || ''
-          };
-        });
-      } else {
-        const items = Object.values(shiftData.stores || {});
-        if (!items.length) {
-          showToast('Ca hiện tại chưa có dữ liệu cửa hàng!', 'warning');
-          return;
-        }
-        exportRows = items.map(st => {
-          const chk = getShiftCheckin(st);
-          const dos = Array.isArray(st.dos) ? st.dos : [];
-          const itemType = st.typeOrder || (dos[0]?.typeOrder) || '';
-          const dt = splitDateAndTimeStr(chk?.createdAtStr || st.completedAtStr, defaultDate);
-          return {
-            workDate: dt.workDate,
-            workTime: dt.workTime,
-            storeId: st.storeId,
-            storeName: st.storeName,
-            typeOrder: itemType,
-            trip: st.trip || '',
-            totalQty: dos.reduce((s, d) => s + (Number(d.qty) || 0), 0),
-            status: isStoreCompleted(st) ? 'Đã xong + Ảnh' : 'Chưa hoàn tất',
-            staffName: chk?.staffName || st.completedBy || '',
-            timeStr: chk?.createdAtStr || st.completedAtStr || '',
-            note: chk?.note || st.remark || '',
-            imageBase64: chk?.imageBase64 || ''
-          };
-        });
-      }
-
-      const btn = document.getElementById('btn-push-gsheet');
-      const prog = document.getElementById('gsheet-push-progress');
-      btn.disabled = true;
-      btn.textContent = 'Đang gửi sang Google Sheets...';
-      if (prog) {
-        prog.classList.remove('hidden');
-        prog.textContent = `Đang chuẩn bị gửi ${exportRows.length} dòng...`;
-      }
-
-      // Chia nhỏ thành từng lô 4 dòng để đảm bảo Google Apps Script nhận đủ 100% ảnh không bị quá tải
-      const BATCH_SIZE = 4;
-      try {
-        for (let i = 0; i < exportRows.length; i += BATCH_SIZE) {
-          const chunk = exportRows.slice(i, i + BATCH_SIZE);
-          const sentCount = Math.min(i + chunk.length, exportRows.length);
-          if (prog) {
-            prog.textContent = `Đang đẩy ${sentCount}/${exportRows.length} cửa hàng (kèm hình ảnh) sang Google Sheets...`;
-          }
-          await fetch(webhookUrl, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              shiftDate: defaultDate,
-              sheetTitle,
-              fileName: shiftData.fileName || '',
-              rows: chunk
-            })
-          });
-          if (sentCount < exportRows.length) {
-            await new Promise(resolve => setTimeout(resolve, 350));
-          }
-        }
-
-        await writeAuditLog('ĐẨY GOOGLE SHEETS', `Đã xuất ${exportRows.length} dòng kèm ảnh sang Google Sheets`);
-        showToast(`Đã đẩy thành công ${exportRows.length} cửa hàng kèm hình ảnh sang Google Sheets!`);
-        document.getElementById('gsheet-script-modal').classList.add('hidden');
-      } catch (err) {
-        showToast('Lỗi gửi sang Google Sheets: ' + err.message, 'error');
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '🚀 Gửi Tên CH + Ngày Giờ + Ảnh sang Sheet';
-      }
+      refreshAllUI();
     };
 
     // =========================================================================
-    // TAB 2: PROGRESS STATS, GALLERY & EXCEL EXPORT
+    // TAB 2: TIẾN ĐỘ & THƯ VIỆN ẢNH CHECK
     // =========================================================================
-    function renderProgressStats() {
-      const stores = Object.values(shiftData.stores || {});
-      const total = stores.length;
-      const done = stores.filter(st => isStoreCompleted(st)).length;
-      const left = Math.max(0, total - done);
+    function renderProgressAndGallery() {
+      const tasks = currentShift.tasks;
+      const total = tasks.length;
+      const done = tasks.filter(t => t.status === 'completed').length;
+      const left = total - done;
       const pct = total > 0 ? Math.round((done / total) * 100) : 0;
 
       document.getElementById('kpi-total').textContent = total;
@@ -2213,264 +1939,285 @@ function doPost(e) {
       document.getElementById('kpi-left').textContent = left;
       document.getElementById('kpi-pct').textContent = `${pct}%`;
 
-      // Trip Breakdown
-      const tripMap = new Map();
-      stores.forEach(st => {
-        const key = st.trip || 'Chưa gán Trip';
-        if (!tripMap.has(key)) tripMap.set(key, { trip: key, total: 0, done: 0 });
-        const item = tripMap.get(key);
-        item.total += 1;
-        if (isStoreCompleted(st)) item.done += 1;
+      // Breakdown theo Nhóm hàng
+      const groupMap = new Map();
+      tasks.forEach(t => {
+        const key = t.typeOrder || 'Khác';
+        if (!groupMap.has(key)) groupMap.set(key, { name: key, total: 0, done: 0, qty: 0 });
+        const g = groupMap.get(key);
+        g.total += 1;
+        g.qty += Number(t.totalQty || 0);
+        if (t.status === 'completed') g.done += 1;
       });
 
       const grid = document.getElementById('trip-breakdown-grid');
-      if (!tripMap.size) {
-        grid.innerHTML = `<div class="col-span-full text-xs text-slate-400">Chưa có dữ liệu Trip.</div>`;
-        return;
+      if (grid) {
+        grid.innerHTML = Array.from(groupMap.values()).map(g => {
+          const gPct = g.total > 0 ? Math.round((g.done / g.total) * 100) : 0;
+          return `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+              <div class="flex items-center justify-between text-xs font-extrabold">
+                <span class="text-slate-900">${escHtml(g.name)}</span>
+                <span class="text-emerald-700">${g.done}/${g.total} (${gPct}%)</span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                <div class="h-full bg-emerald-600 rounded-full" style="width:${gPct}%"></div>
+              </div>
+              <div class="text-[11px] text-slate-500">Tổng sản lượng: <strong>${g.qty}</strong></div>
+            </div>
+          `;
+        }).join('');
       }
 
-      grid.innerHTML = Array.from(tripMap.values()).sort((a, b) => a.trip.localeCompare(b.trip)).map(t => {
-        const tPct = t.total > 0 ? Math.round((t.done / t.total) * 100) : 0;
-        return `
-          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5">
-            <div class="flex items-center justify-between text-xs font-extrabold">
-              <span class="text-slate-900">${escHtml(t.trip)}</span>
-              <span class="text-emerald-700">${t.done}/${t.total} CH (${tPct}%)</span>
-            </div>
-            <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
-              <div class="h-full bg-emerald-600 rounded-full" style="width: ${tPct}%"></div>
-            </div>
-          </div>
-        `;
-      }).join('');
+      renderPhotoGallery();
     }
 
-    function getFilteredGalleryPhotos(selectedShift, kw) {
-      const curShiftId = shiftData.shiftId || 'legacy_shift';
-      return Object.values(checkinsMap)
-        .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-        .filter(p => {
-          const pShift = p.shiftId || 'legacy_shift';
-          if (selectedShift === 'CURRENT' && pShift !== curShiftId) return false;
-          if (selectedShift !== 'CURRENT' && selectedShift !== 'ALL' && pShift !== selectedShift) return false;
-          if (!kw) return true;
-          return (p.storeId || '').toLowerCase().includes(kw) ||
-            (p.typeOrder || '').toLowerCase().includes(kw) ||
-            (p.storeName || '').toLowerCase().includes(kw) ||
-            (p.staffName || '').toLowerCase().includes(kw) ||
-            (p.shiftDate || '').toLowerCase().includes(kw);
-        });
+    function getFilteredGalleryPhotos() {
+      const shiftMode = document.getElementById('gallery-shift-filter')?.value || 'CURRENT';
+      const q = (document.getElementById('gallery-filter-input')?.value || '').trim().toLowerCase();
+
+      // Hợp nhất checkinsMap và ảnh trong currentShift.tasks
+      const combined = new Map(checkinsMap);
+      currentShift.tasks.forEach(t => {
+        if (t.status === 'completed' && t.photoDataUrl) {
+          const cid = sanitizeId(`${currentShift.shiftId}_${t.taskKey}`);
+          if (!combined.has(cid)) {
+            combined.set(cid, {
+              id: cid,
+              shiftId: currentShift.shiftId,
+              shiftDate: currentShift.shiftDate,
+              shiftFileName: currentShift.fileName,
+              taskKey: t.taskKey,
+              storeId: t.storeId,
+              storeName: t.storeName,
+              typeOrder: t.typeOrder,
+              trip: t.trip || '',
+              totalQty: t.totalQty || 0,
+              staffName: t.staffName || '',
+              workDate: t.completedDateStr || currentShift.shiftDate,
+              workTime: t.completedTimeStr || '',
+              note: t.photoNote || '',
+              photoDataUrl: t.photoDataUrl,
+              timestamp: t.completedAt || 0
+            });
+          }
+        }
+      });
+
+      return Array.from(combined.values())
+        .filter(item => {
+          if (!item.photoDataUrl) return false;
+          if (shiftMode === 'CURRENT' && item.shiftId !== currentShift.shiftId) return false;
+          if (q) {
+            const hay = `${item.storeId} ${item.storeName} ${item.typeOrder} ${item.staffName} ${item.note}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     }
 
     window.renderPhotoGallery = function() {
-      const kw = (document.getElementById('gallery-filter-input')?.value || '').trim().toLowerCase();
-      const shiftSel = document.getElementById('gallery-shift-filter');
-      const curShiftId = shiftData.shiftId || 'legacy_shift';
-
-      if (shiftSel) {
-        const prevVal = shiftSel.value || 'CURRENT';
-        const shiftOptionsMap = new Map();
-        Object.values(checkinsMap).forEach(p => {
-          const sid = p.shiftId || 'legacy_shift';
-          if (sid !== curShiftId && !shiftOptionsMap.has(sid)) {
-            const labelDate = p.shiftDate || (p.createdAtStr ? p.createdAtStr.split(' ').pop() : 'Ngày cũ');
-            const labelFile = p.shiftFileName ? ` · ${p.shiftFileName}` : '';
-            shiftOptionsMap.set(sid, `${labelDate}${labelFile}`);
-          }
-        });
-
-        let optsHtml = `<option value="CURRENT">Ca hiện tại (${escHtml(shiftData.fileName || 'Hôm nay')})</option>`;
-        optsHtml += `<option value="ALL">Tất cả các ngày đã lưu (${Object.keys(checkinsMap).length})</option>`;
-        shiftOptionsMap.forEach((label, sid) => {
-          optsHtml += `<option value="${escAttr(sid)}">Lịch sử: ${escHtml(label)}</option>`;
-        });
-        shiftSel.innerHTML = optsHtml;
-        if (Array.from(shiftSel.options).some(o => o.value === prevVal)) {
-          shiftSel.value = prevVal;
-        } else {
-          shiftSel.value = 'CURRENT';
-        }
-      }
-
-      const selectedShift = shiftSel ? shiftSel.value : 'CURRENT';
-      const photos = getFilteredGalleryPhotos(selectedShift, kw);
-
-      document.getElementById('gallery-total-cnt').textContent = photos.length;
+      const list = getFilteredGalleryPhotos();
+      const cntEl = document.getElementById('gallery-total-cnt');
       const grid = document.getElementById('photo-gallery-grid');
-      if (!photos.length) {
-        grid.innerHTML = `<div class="col-span-full py-8 text-center text-xs text-slate-400">Chưa có ảnh check cửa hàng nào trong mục đã chọn.</div>`;
+      if (cntEl) cntEl.textContent = list.length;
+      if (!grid) return;
+
+      if (!list.length) {
+        grid.innerHTML = `<div class="col-span-full p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-400">Chưa có ảnh check nào trong bộ lọc này.</div>`;
         return;
       }
 
-      grid.innerHTML = photos.map(p => {
-        const safeKey = p.id || p.itemKey || p.storeId;
-        const dateBadgeHtml = p.shiftDate
-          ? `<span class="absolute top-2 left-2 px-2 py-0.5 rounded bg-slate-950/80 text-white text-[10px] font-bold">📅 ${escHtml(p.shiftDate)}</span>`
-          : '';
-        const typeBadgeHtml = p.typeOrder
-          ? `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold border uppercase ${getTypeColor(p.typeOrder)}">${escHtml(p.typeOrder)}</span>`
-          : '';
-        const noteHtml = p.note
-          ? `<p class="text-[11px] text-slate-600 bg-white px-2.5 py-1 rounded-lg border border-slate-200">${escHtml(p.note)}</p>`
-          : '';
-
-        return `
-          <div class="rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden shadow-sm flex flex-col justify-between">
-            <div>
-              <div onclick="openLightbox('${escAttr(safeKey)}')" class="h-44 bg-slate-900 cursor-pointer overflow-hidden relative">
-                <img src="${p.imageBase64}" alt="${escAttr(p.storeName)}" class="w-full h-full object-cover hover:scale-105 transition duration-300" />
-                ${dateBadgeHtml}
-              </div>
-              <div class="p-3 space-y-1">
-                <div class="flex items-center justify-between gap-1.5 flex-wrap">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="px-2 py-0.5 rounded bg-slate-900 text-white text-[11px] font-black">${escHtml(p.storeId)}</span>
-                    ${typeBadgeHtml}
-                  </div>
-                  <span class="text-[10px] text-slate-400">${escHtml(p.createdAtStr || '')}</span>
-                </div>
-                <div class="text-xs font-extrabold text-slate-900 truncate">${escHtml(p.storeName)}</div>
-                ${noteHtml}
-              </div>
-            </div>
-            <div class="px-3 py-2 border-t border-slate-200 bg-white flex items-center justify-between text-[11px]">
-              <span class="font-bold text-slate-600 truncate">NV: ${escHtml(p.staffName || '')}</span>
-              <span class="text-emerald-600 font-extrabold">✅ Đã xác nhận</span>
-            </div>
+      grid.innerHTML = list.map(p => `
+        <div class="rounded-2xl border border-slate-200 bg-slate-50 overflow-hidden shadow-sm flex flex-col">
+          <div onclick="openLightbox('${escAttr(p.id)}')" class="relative h-44 bg-slate-900 cursor-pointer overflow-hidden group">
+            <img src="${p.photoDataUrl}" alt="${escAttr(p.storeId)}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+            <span class="absolute top-2 left-2 px-2 py-0.5 rounded-lg bg-slate-950/85 text-emerald-300 text-[11px] font-black">${escHtml(p.storeId)} · ${escHtml(p.typeOrder || '')}</span>
+            <span class="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-slate-950/80 text-white text-[10px] font-bold">${escHtml(p.workDate || '')} ${escHtml(p.workTime || '')}</span>
           </div>
-        `;
-      }).join('');
+          <div class="p-3 space-y-1 text-xs">
+            <div class="font-extrabold text-slate-900 truncate">${escHtml(p.storeName || p.storeId)}</div>
+            <div class="text-[11px] text-slate-600">NV: <strong>${escHtml(p.staffName || '---')}</strong> · SL: <strong>${p.totalQty || 0}</strong></div>
+            ${p.note ? `<div class="text-[11px] text-emerald-700 font-semibold truncate">📝 ${escHtml(p.note)}</div>` : ''}
+          </div>
+        </div>
+      `).join('');
     };
 
-    window.downloadFilteredPhotosBatch = function() {
-      const kw = (document.getElementById('gallery-filter-input')?.value || '').trim().toLowerCase();
-      const selectedShift = document.getElementById('gallery-shift-filter')?.value || 'CURRENT';
-      const photos = getFilteredGalleryPhotos(selectedShift, kw);
-      if (!photos.length) {
-        showToast('Không có ảnh nào trong bộ lọc hiện tại để tải!', 'warning');
-        return;
-      }
+    window.openLightbox = function(checkinId) {
+      const list = getFilteredGalleryPhotos();
+      const item = list.find(x => x.id === checkinId) || checkinsMap.get(checkinId);
+      if (!item) return;
 
-      showToast(`Đang tải ${photos.length} ảnh về máy...`);
-      photos.forEach((p, idx) => {
-        setTimeout(() => {
-          const a = document.createElement('a');
-          const dTag = (p.shiftDate || '').replace(/\//g, '-');
-          const tTag = p.typeOrder ? `_${slugifyType(p.typeOrder)}` : '';
-          a.href = p.imageBase64;
-          a.download = `CHECK_${dTag ? dTag + '_' : ''}${p.storeId}${tTag}.jpg`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-        }, idx * 260);
-      });
-    };
-
-    window.openLightbox = function(docKey) {
-      const p = checkinsMap[docKey] || getShiftCheckin(docKey);
-      if (!p) return;
-      const typePart = p.typeOrder ? ` [${p.typeOrder}]` : '';
-      document.getElementById('lb-title').textContent = `${p.storeId}${typePart} — ${p.storeName}`;
-      document.getElementById('lb-sub').textContent = `NV: ${p.staffName} · ${p.createdAtStr}${p.shiftFileName ? ' · ' + p.shiftFileName : ''}`;
-      document.getElementById('lb-image').src = p.imageBase64;
-      document.getElementById('lb-note').textContent = p.note ? `Ghi chú: ${p.note}` : '';
+      document.getElementById('lb-title').textContent = `${item.storeId} [${item.typeOrder || ''}] - ${item.storeName || ''}`;
+      document.getElementById('lb-sub').textContent = `Ngày ${item.workDate || ''} · Giờ ${item.workTime || ''} · NV: ${item.staffName || ''}`;
+      document.getElementById('lb-image').src = item.photoDataUrl;
+      document.getElementById('lb-note').textContent = item.note ? `Ghi chú: ${item.note}` : '';
       const dl = document.getElementById('lb-download');
-      const dTag = (p.shiftDate || '').replace(/\//g, '-');
-      const tTag = p.typeOrder ? `_${slugifyType(p.typeOrder)}` : '';
-      dl.href = p.imageBase64;
-      dl.download = `CHECK_${dTag ? dTag + '_' : ''}${p.storeId}${tTag}.jpg`;
+      dl.href = item.photoDataUrl;
+      dl.download = `${item.storeId}_${sanitizeId(item.typeOrder)}_${item.workDate || 'check'}.jpg`;
       document.getElementById('lightbox').classList.remove('hidden');
     };
 
-    window.exportReportXlsx = function() {
-      if (typeof XLSX === 'undefined') {
-        showToast('Thư viện Excel chưa tải xong!', 'error');
+    window.downloadFilteredPhotosBatch = function() {
+      const list = getFilteredGalleryPhotos();
+      if (!list.length) {
+        showToast('Không có ảnh nào để tải về!', 'warning');
         return;
       }
-      const items = Object.values(shiftData.stores || {});
-      if (!items.length) {
-        showToast('Chưa có dữ liệu ca hiện tại!', 'error');
-        return;
-      }
-
-      const rows = items.map(st => {
-        const chk = getShiftCheckin(st);
-        const dos = Array.isArray(st.dos) ? st.dos : [];
-        const totalQty = dos.reduce((s, d) => s + (Number(d.qty) || 0), 0);
-        return {
-          'Store ID': st.storeId,
-          'Mặt hàng': st.typeOrder || (dos[0]?.typeOrder) || '',
-          'Store Name': st.storeName,
-          'Mã DO': dos.map(d => d.doCode).join(', '),
-          'Trip': st.trip || '',
-          'LSP': st.lsp || '',
-          'Leadtime': st.leadtime || '',
-          'Số DO': dos.length,
-          'Tổng SL': totalQty,
-          'Trạng thái': isStoreCompleted(st) ? 'Đã xong + Ảnh' : 'Chưa hoàn tất',
-          'Nhân viên Check': chk?.staffName || st.completedBy || '',
-          'Thời gian Check': chk?.createdAtStr || st.completedAtStr || '',
-          'Ghi chú ảnh': chk?.note || '',
-          'Remark đơn': st.remark || ''
-        };
+      list.slice(0, 25).forEach((item, idx) => {
+        setTimeout(() => {
+          const a = document.createElement('a');
+          a.href = item.photoDataUrl;
+          a.download = `${item.storeId}_${sanitizeId(item.typeOrder)}_${item.workDate || 'check'}.jpg`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+        }, idx * 180);
       });
-
-      const wb = XLSX.utils.book_new();
-      const ws = XLSX.utils.json_to_sheet(rows);
-      XLSX.utils.book_append_sheet(wb, ws, 'BaoCao_GS25_WH');
-      const dateTag = (shiftData.shiftDate || new Date().toLocaleDateString('vi-VN')).replace(/\//g, '-');
-      XLSX.writeFile(wb, `BaoCao_WH_GS25_${dateTag}.xlsx`);
-      showToast('Đã xuất báo cáo Excel!');
+      showToast(`Đang tải ${Math.min(list.length, 25)} ảnh về thư mục Downloads!`);
     };
 
     // =========================================================================
-    // TAB 3: EXCEL IMPORT (13 COLUMNS) & PER-DAY SHIFT ISOLATION
+    // ĐẨY DỮ LIỆU & HÌNH ẢNH SANG GOOGLE SHEETS
     // =========================================================================
-    function pickCol(row, candidates) {
-      const keys = Object.keys(row);
-      for (const cand of candidates) {
-        const exact = keys.find(k => k.trim().toLowerCase() === cand.toLowerCase());
-        if (exact !== undefined) return row[exact];
-      }
-      for (const cand of candidates) {
-        const partial = keys.find(k => k.trim().toLowerCase().includes(cand.toLowerCase()));
-        if (partial !== undefined) return row[partial];
-      }
-      return '';
-    }
+    window.openGsheetScriptModal = function() {
+      const savedUrl = localStorage.getItem(LS_KEYS.GSHEET_URL) || '';
+      const urlInp = document.getElementById('gsheet-webhook-url');
+      if (urlInp && savedUrl) urlInp.value = savedUrl;
 
-    function normalizeTypeOrder(rawType) {
-      const s = String(rawType || '').trim();
-      const low = s.toLowerCase();
-      if (!s || low === 'normal') return 'Normal';
-      if (low.includes('gift')) return 'Gift';
-      if (low.includes('túi') || low.includes('tui')) return 'Túi rác';
-      if (low.includes('uniform') || low.includes('đồng phục')) return 'Uniform';
-      if (low.includes('member')) return 'Member Fair';
-      if (low.includes('trưng') || low.includes('trung')) return 'Trưng bày';
-      if (low.includes('posm')) return 'POSM';
-      return s;
-    }
+      const photosList = getFilteredGalleryPhotos();
+      const pLbl = document.getElementById('gsheet-scope-photos-label');
+      const aLbl = document.getElementById('gsheet-scope-all-label');
+      if (pLbl) pLbl.textContent = `Chỉ đẩy các mặt hàng ĐÃ CHỤP ẢNH trong danh sách đang lọc (${photosList.length} ảnh)`;
+      if (aLbl) aLbl.textContent = `Đẩy toàn bộ danh sách ca hiện tại (${currentShift.tasks.length} mặt hàng)`;
 
+      document.getElementById('gsheet-push-progress')?.classList.add('hidden');
+      document.getElementById('gsheet-script-modal')?.classList.remove('hidden');
+    };
+
+    window.copyAppsScriptCode = function() {
+      const code = document.getElementById('apps-script-code')?.textContent || '';
+      const ta = document.createElement('textarea');
+      ta.value = code;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Đã copy mã Apps Script! Hãy dán vào Google Sheet -> Tiện ích mở rộng -> Apps Script.');
+    };
+
+    window.pushCurrentShiftToGoogleSheets = async function() {
+      const urlInp = document.getElementById('gsheet-webhook-url');
+      let webhookUrl = (urlInp?.value || '').trim();
+      if (!webhookUrl) {
+        showToast('Vui lòng dán đường link Web App của Google Sheets!', 'warning');
+        return;
+      }
+
+      // Tự động chuẩn hóa nếu link dính /u/0/, /u/1/...
+      webhookUrl = webhookUrl.replace(/\/macros\/u\/\d+\/s\//, '/macros/s/');
+      if (urlInp) urlInp.value = webhookUrl;
+      try { localStorage.setItem(LS_KEYS.GSHEET_URL, webhookUrl); } catch (e) {}
+
+      const scope = document.querySelector('input[name="gsheetExportScope"]:checked')?.value || 'PHOTOS_ONLY';
+      let rowsToSend = [];
+
+      if (scope === 'PHOTOS_ONLY') {
+        const photos = getFilteredGalleryPhotos();
+        rowsToSend = photos.map(p => ({
+          workDate: p.workDate || currentShift.shiftDate,
+          workTime: p.workTime || '',
+          storeId: p.storeId,
+          storeName: p.storeName,
+          typeOrder: p.typeOrder,
+          trip: p.trip || '',
+          totalQty: p.totalQty || 0,
+          status: 'Hoàn thành (Có ảnh)',
+          staffName: p.staffName || '',
+          note: p.note || '',
+          imageBase64: p.photoDataUrl || ''
+        }));
+      } else {
+        rowsToSend = currentShift.tasks.map(t => ({
+          workDate: t.completedDateStr || currentShift.shiftDate,
+          workTime: t.completedTimeStr || '',
+          storeId: t.storeId,
+          storeName: t.storeName,
+          typeOrder: t.typeOrder,
+          trip: t.trip || '',
+          totalQty: t.totalQty || 0,
+          status: t.status === 'completed' ? 'Hoàn thành' : 'Chưa làm',
+          staffName: t.staffName || '',
+          note: t.photoNote || t.remark || '',
+          imageBase64: t.photoDataUrl || ''
+        }));
+      }
+
+      if (!rowsToSend.length) {
+        showToast('Không có dữ liệu nào để gửi sang Google Sheets!', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('btn-push-gsheet');
+      const prog = document.getElementById('gsheet-push-progress');
+      btn.disabled = true;
+      prog.classList.remove('hidden');
+
+      const batchSize = 4;
+      const totalBatches = Math.ceil(rowsToSend.length / batchSize);
+
+      try {
+        for (let b = 0; b < totalBatches; b++) {
+          const chunk = rowsToSend.slice(b * batchSize, (b + 1) * batchSize);
+          prog.textContent = `⏳ Đang đẩy lô ${b + 1}/${totalBatches} (${Math.min((b + 1) * batchSize, rowsToSend.length)}/${rowsToSend.length} dòng kèm ảnh)...`;
+
+          await fetch(webhookUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              sheetTitle: currentShift.shiftDate || formatTodayVN(),
+              shiftDate: currentShift.shiftDate || formatTodayVN(),
+              rows: chunk
+            })
+          });
+        }
+
+        prog.textContent = `✅ Đã gửi xong ${rowsToSend.length} dòng kèm hình ảnh sang Google Sheets (Tab: ${currentShift.shiftDate})!`;
+        await writeAuditLog('ĐẨY GOOGLE SHEETS', `${rowsToSend.length} dòng · Tab ${currentShift.shiftDate}`);
+        showToast(`Đã đẩy ${rowsToSend.length} dòng kèm hình ảnh sang Google Sheets!`);
+      } catch (err) {
+        console.error(err);
+        prog.textContent = '❌ Lỗi kết nối tới Google Apps Script. Kiểm tra lại đường link Web App!';
+        showToast('Lỗi gửi dữ liệu sang Google Sheets!', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    // =========================================================================
+    // BỘ ĐỌC EXCEL ĐA ĐỊNH DẠNG WMS, DÁN BẢNG & CHỌN CỘT THỦ CÔNG
+    // =========================================================================
     window.handleExcelDragOver = function(event) {
       event.preventDefault();
       event.stopPropagation();
-      const dz = document.getElementById('excel-dropzone');
-      if (dz) dz.classList.add('border-emerald-600', 'bg-emerald-50/60');
+      document.getElementById('excel-dropzone')?.classList.add('border-emerald-600', 'bg-emerald-50/60');
     };
 
     window.handleExcelDragLeave = function(event) {
       event.preventDefault();
       event.stopPropagation();
-      const dz = document.getElementById('excel-dropzone');
-      if (dz) dz.classList.remove('border-emerald-600', 'bg-emerald-50/60');
+      document.getElementById('excel-dropzone')?.classList.remove('border-emerald-600', 'bg-emerald-50/60');
     };
 
     window.handleExcelDrop = function(event) {
       event.preventDefault();
       event.stopPropagation();
-      const dz = document.getElementById('excel-dropzone');
-      if (dz) dz.classList.remove('border-emerald-600', 'bg-emerald-50/60');
+      document.getElementById('excel-dropzone')?.classList.remove('border-emerald-600', 'bg-emerald-50/60');
       const file = event.dataTransfer?.files?.[0];
       if (file) processExcelFile(file);
     };
@@ -2481,706 +2228,558 @@ function doPost(e) {
       if (event.target) event.target.value = '';
     };
 
-    function matrixToRowObjects(matrix) {
-      if (!Array.isArray(matrix) || matrix.length === 0) return [];
-      const headerKeywords = ['store id', 'storecode', 'mã ch', 'store', 'cửa hàng', 'do', 'type order', 'qty'];
-      let headerRowIdx = -1;
-      const scanLimit = Math.min(matrix.length, 30);
+    window.togglePasteExcelBox = function() {
+      document.getElementById('paste-excel-box')?.classList.toggle('hidden');
+    };
 
-      for (let i = 0; i < scanLimit; i++) {
-        const row = Array.isArray(matrix[i]) ? matrix[i] : [];
-        const matchScore = row.filter(cell => {
-          const val = String(cell || '').trim().toLowerCase();
-          return val && headerKeywords.some(kw => val === kw || val.includes(kw));
-        }).length;
-        if (matchScore >= 2) {
-          headerRowIdx = i;
-          break;
-        }
+    window.parsePastedExcelText = function() {
+      const raw = (document.getElementById('paste-excel-textarea')?.value || '').trim();
+      if (!raw) {
+        showToast('Vui lòng dán dữ liệu từ Excel vào khung trống!', 'warning');
+        return;
       }
-
-      if (headerRowIdx === -1) {
-        headerRowIdx = matrix.findIndex(r => Array.isArray(r) && r.some(c => String(c || '').trim() !== ''));
-      }
-      if (headerRowIdx === -1) return [];
-
-      const rawHeaders = matrix[headerRowIdx].map((h, idx) => {
-        const clean = String(h || '').trim();
-        return clean || `COL_${idx}`;
-      });
-
-      const objects = [];
-      for (let r = headerRowIdx + 1; r < matrix.length; r++) {
-        const rowArr = matrix[r];
-        if (!Array.isArray(rowArr) || !rowArr.some(c => String(c || '').trim() !== '')) continue;
-        const obj = {};
-        rawHeaders.forEach((h, cIdx) => {
-          obj[h] = rowArr[cIdx] !== undefined && rowArr[cIdx] !== null ? rowArr[cIdx] : '';
-        });
-        objects.push(obj);
-      }
-      return objects;
-    }
-
-    function parseHtmlTableToMatrix(htmlStr) {
-      const docParser = new DOMParser().parseFromString(htmlStr, 'text/html');
-      const tables = Array.from(docParser.querySelectorAll('table'));
-      if (!tables.length) return [];
-      tables.sort((a, b) => b.querySelectorAll('tr').length - a.querySelectorAll('tr').length);
-      const rows = Array.from(tables[0].querySelectorAll('tr'));
-      return rows.map(tr =>
-        Array.from(tr.querySelectorAll('th, td')).map(cell => cell.textContent.trim())
-      );
-    }
-
-    function parseXmlSpreadsheetToMatrix(xmlStr) {
-      try {
-        const parser = new DOMParser();
-        const xmlDoc = parser.parseFromString(xmlStr, 'text/xml');
-        const rowNodes = Array.from(xmlDoc.getElementsByTagName('*')).filter(el => el.localName === 'Row');
-        if (!rowNodes.length) return [];
-        return rowNodes.map(rowEl => {
-          const cells = [];
-          const cellNodes = Array.from(rowEl.children).filter(el => el.localName === 'Cell');
-          let colCursor = 0;
-          cellNodes.forEach(cellEl => {
-            const idxAttr = cellEl.getAttribute('ss:Index') || cellEl.getAttribute('Index');
-            if (idxAttr) {
-              const targetIdx = parseInt(idxAttr, 10) - 1;
-              while (colCursor < targetIdx) {
-                cells.push('');
-                colCursor++;
-              }
-            }
-            const dataEl = Array.from(cellEl.children).find(el => el.localName === 'Data');
-            cells.push((dataEl ? dataEl.textContent : cellEl.textContent || '').trim());
-            colCursor++;
-          });
-          return cells;
-        });
-      } catch (e) {
-        return [];
-      }
-    }
+      const lines = raw.split(/\r?\n/).filter(l => l.trim() !== '');
+      const matrix = lines.map(line => line.split('\t'));
+      stagedFileName = `Dan_Tu_Excel_${formatTodayVN()}.xlsx`;
+      processExtractedMatrix(matrix);
+    };
 
     function extractMatrixFromWorksheet(ws) {
       if (!ws || typeof ws !== 'object') return [];
       const cellKeys = Object.keys(ws).filter(k => !k.startsWith('!'));
       if (!cellKeys.length) return [];
 
-      let maxR = 0;
-      let maxC = 0;
-      const grid = [];
+      let minR = Infinity, maxR = -1, minC = Infinity, maxC = -1;
       cellKeys.forEach(addr => {
-        try {
-          const pos = XLSX.utils.decode_cell(addr);
-          if (pos.r > maxR) maxR = pos.r;
-          if (pos.c > maxC) maxC = pos.c;
-          if (!grid[pos.r]) grid[pos.r] = [];
-          const cellObj = ws[addr];
-          const val = (cellObj && cellObj.w !== undefined && cellObj.w !== '')
-            ? cellObj.w
-            : (cellObj && cellObj.v !== undefined ? cellObj.v : '');
-          grid[pos.r][pos.c] = val;
-        } catch (e) {}
+        const pos = XLSX.utils.decode_cell(addr);
+        if (pos.r < minR) minR = pos.r;
+        if (pos.r > maxR) maxR = pos.r;
+        if (pos.c < minC) minC = pos.c;
+        if (pos.c > maxC) maxC = pos.c;
       });
 
-      const normalizedMatrix = [];
-      for (let r = 0; r <= maxR; r++) {
-        const rowArr = [];
-        for (let c = 0; c <= maxC; c++) {
-          rowArr.push(grid[r] && grid[r][c] !== undefined ? grid[r][c] : '');
+      if (maxR < 0 || maxC < 0) return [];
+      const matrix = [];
+      for (let r = minR; r <= maxR; r++) {
+        const row = [];
+        let hasData = false;
+        for (let c = minC; c <= maxC; c++) {
+          const cell = ws[XLSX.utils.encode_cell({ r, c })];
+          const val = cell ? (cell.w !== undefined ? cell.w : (cell.v !== undefined ? cell.v : '')) : '';
+          if (String(val).trim() !== '') hasData = true;
+          row.push(val);
         }
-        normalizedMatrix.push(rowArr);
+        if (hasData) matrix.push(row);
       }
-      return normalizedMatrix;
+      return matrix;
     }
 
-    function mapObjectsToOrderRows(rawRows, customMap = null) {
-      if (!Array.isArray(rawRows)) return [];
-      const mapped = [];
-      rawRows.forEach((row, idx) => {
-        const rawStore = customMap && customMap.storeId
-          ? row[customMap.storeId]
-          : pickCol(row, ['Store ID', 'StoreCode', 'Store Code', 'Store_ID', 'StoreID', 'Mã CH', 'Mã cửa hàng', 'Store', 'Site', 'Ship-to', 'Ship To']);
-        const storeId = String(rawStore || '').trim().toUpperCase();
-        if (!storeId) return;
-
-        const rawDo = customMap && customMap.doCode
-          ? row[customMap.doCode]
-          : pickCol(row, ['DO', 'Delivery Order', 'Mã DO', 'Order No', 'Order']);
-        const doCode = String(rawDo || '').trim() || `DO_${idx + 1}`;
-
-        const rawType = customMap && customMap.typeOrder
-          ? row[customMap.typeOrder]
-          : pickCol(row, ['Type Order', 'Order Type', 'Loại đơn', 'Type', 'Nhóm']);
-        const typeOrder = normalizeTypeOrder(rawType);
-
-        const rawQtyVal = customMap && customMap.qty
-          ? row[customMap.qty]
-          : pickCol(row, ['Qty', 'Quantity', 'SL', 'Số lượng']);
-        const qtyRaw = String(rawQtyVal || '0').replace(/,/g, '');
-        const weightRaw = String(pickCol(row, ['Weight', 'Trọng lượng', 'WT']) || '0').replace(/,/g, '');
-
-        const rawName = customMap && customMap.storeName
-          ? row[customMap.storeName]
-          : pickCol(row, ['Store Name', 'Tên cửa hàng', 'Tên CH', 'Customer Name', 'Site Name']);
-        const rawTrip = customMap && customMap.trip
-          ? row[customMap.trip]
-          : pickCol(row, ['Trip', 'Chuyến', 'Route']);
-
-        mapped.push({
-          doCode,
-          storeId,
-          typeOrder,
-          qty: parseFloat(qtyRaw) || 0,
-          weight: parseFloat(weightRaw) || 0,
-          lsp: String(pickCol(row, ['LSP', 'Ca', 'Shift']) || '').trim(),
-          trip: String(rawTrip || '').trim(),
-          loadingTime: String(pickCol(row, ['Loading Time', 'Load Time', 'Giờ xuất']) || '').trim(),
-          leadtime: String(pickCol(row, ['Leadtime', 'Lead Time', 'LT']) || '').trim(),
-          storeName: String(rawName || storeId).trim(),
-          address: String(pickCol(row, ['Address', 'Địa chỉ']) || '').trim(),
-          district: String(pickCol(row, ['District', 'Quận', 'Huyện', 'Khu vực']) || '').trim(),
-          remark: String(pickCol(row, ['Remark', 'Note', 'Ghi chú']) || '').trim()
-        });
-      });
-      return mapped;
+    function parseHtmlOrXmlTableToMatrix(textStr) {
+      const docParser = new DOMParser().parseFromString(textStr, 'text/html');
+      const tables = Array.from(docParser.querySelectorAll('table'));
+      if (tables.length) {
+        tables.sort((a, b) => b.querySelectorAll('tr').length - a.querySelectorAll('tr').length);
+        const rows = Array.from(tables[0].querySelectorAll('tr'));
+        return rows.map(tr => Array.from(tr.querySelectorAll('th, td')).map(td => td.textContent.trim()))
+          .filter(r => r.some(c => c !== ''));
+      }
+      // XML Spreadsheet 2003 (<Row><Cell><Data>...)
+      const xmlRows = Array.from(docParser.querySelectorAll('row'));
+      if (xmlRows.length) {
+        return xmlRows.map(r => Array.from(r.querySelectorAll('cell')).map(c => c.textContent.trim()))
+          .filter(r => r.some(c => c !== ''));
+      }
+      return [];
     }
 
-    function processExcelFile(file) {
-      if (typeof XLSX === 'undefined') {
-        showToast('Thư viện đọc Excel chưa sẵn sàng! Hãy kiểm tra kết nối mạng.', 'error');
-        return;
-      }
+    async function processExcelFile(file) {
+      stagedFileName = file.name;
+      try {
+        const buf = await file.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let matrix = [];
 
-      parsedFileName = file.name;
-      parsedExcelRows = [];
-      lastRawObjectsForMapper = [];
-
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        try {
-          const buffer = e.target?.result;
-          if (!buffer) throw new Error('Không đọc được nội dung tệp.');
-          const data = new Uint8Array(buffer);
-          let wb = null;
-          try {
-            wb = XLSX.read(data, { type: 'array', cellDates: true });
-          } catch (readErr) {
-            wb = null;
-          }
-
-          let candidateRawRows = [];
-          const sheetNames = (wb && Array.isArray(wb.SheetNames)) ? wb.SheetNames : [];
-
-          if (sheetNames.length > 0 && wb.Sheets) {
-            for (const sName of sheetNames) {
-              const ws = wb.Sheets[sName];
-              const matrix = extractMatrixFromWorksheet(ws);
-              const rowsObj = matrixToRowObjects(matrix);
-              const mapped = mapObjectsToOrderRows(rowsObj);
-              if (mapped.length > 0) {
-                candidateRawRows = rowsObj;
-                parsedExcelRows = mapped;
-                break;
-              }
-              if (!candidateRawRows.length && rowsObj.length > 0) {
-                candidateRawRows = rowsObj;
-              }
-            }
-          }
-
-          if (!parsedExcelRows.length) {
-            const isUtf16Le = data.length >= 2 && data[0] === 0xFF && data[1] === 0xFE;
-            const textContent = new TextDecoder(isUtf16Le ? 'utf-16le' : 'utf-8').decode(data);
-            if (/<tr[\s>]/i.test(textContent)) {
-              const htmlMatrix = parseHtmlTableToMatrix(textContent);
-              const rowsObj = matrixToRowObjects(htmlMatrix);
-              if (rowsObj.length > 0) candidateRawRows = rowsObj;
-              parsedExcelRows = mapObjectsToOrderRows(rowsObj);
-            } else if (/<Row[\s>]/i.test(textContent)) {
-              const xmlMatrix = parseXmlSpreadsheetToMatrix(textContent);
-              const rowsObj = matrixToRowObjects(xmlMatrix);
-              if (rowsObj.length > 0) candidateRawRows = rowsObj;
-              parsedExcelRows = mapObjectsToOrderRows(rowsObj);
-            } else {
-              try {
-                const wbText = XLSX.read(textContent, { type: 'string' });
-                const tSheets = (wbText && Array.isArray(wbText.SheetNames)) ? wbText.SheetNames : [];
-                for (const sName of tSheets) {
-                  const matrix = extractMatrixFromWorksheet(wbText.Sheets[sName]);
-                  const rowsObj = matrixToRowObjects(matrix);
-                  if (rowsObj.length > 0 && !candidateRawRows.length) candidateRawRows = rowsObj;
-                  const mapped = mapObjectsToOrderRows(rowsObj);
-                  if (mapped.length > 0) {
-                    candidateRawRows = rowsObj;
-                    parsedExcelRows = mapped;
-                    break;
-                  }
-                }
-              } catch (txtErr) {}
-            }
-          }
-
-          lastRawObjectsForMapper = candidateRawRows;
-
-          if (!parsedExcelRows.length) {
-            if (candidateRawRows.length > 0) {
-              openManualColMapper();
-              showToast('Hãy chọn cột Store ID tương ứng trong bảng vừa mở!', 'warning');
-              return;
-            }
-            showToast('File không có dữ liệu hoặc đang bị khóa mật khẩu. Bạn có thể mở Excel → Ctrl+C rồi bấm "Dán dữ liệu từ Excel"!', 'error');
-            return;
-          }
-
-          renderExcelPreview();
-        } catch (err) {
-          showToast('Lỗi đọc file Excel: ' + (err?.message || 'Định dạng tệp không hỗ trợ'), 'error');
+        // Kiểm tra file HTML/XML xuất từ WMS
+        const headSample = new TextDecoder('utf-8', { fatal: false }).decode(bytes.slice(0, 1200)).toLowerCase();
+        if (headSample.includes('<html') || headSample.includes('<table') || headSample.includes('<?xml') || headSample.includes('<workbook')) {
+          const fullText = (bytes[0] === 0xFF && bytes[1] === 0xFE)
+            ? new TextDecoder('utf-16le').decode(bytes)
+            : new TextDecoder('utf-8').decode(bytes);
+          matrix = parseHtmlOrXmlTableToMatrix(fullText);
         }
-      };
-      reader.onerror = () => {
-        showToast('Không thể đọc file từ máy tính. Hãy đóng file Excel nếu đang mở rồi thử lại!', 'error');
-      };
-      reader.readAsArrayBuffer(file);
-    }
 
-    window.togglePasteExcelBox = function() {
-      const box = document.getElementById('paste-excel-box');
-      if (box) box.classList.toggle('hidden');
-    };
+        if (!matrix.length) {
+          const wb = XLSX.read(bytes, { type: 'array', cellDates: true });
+          for (const sName of wb.SheetNames) {
+            const candidate = extractMatrixFromWorksheet(wb.Sheets[sName]);
+            if (candidate.length > matrix.length) {
+              matrix = candidate;
+            }
+          }
+        }
 
-    window.parsePastedExcelText = function() {
-      const rawText = (document.getElementById('paste-excel-textarea')?.value || '').trim();
-      if (!rawText) {
-        showToast('Vui lòng dán dữ liệu từ Excel vào khung trước!', 'warning');
-        return;
-      }
-      const lines = rawText.split(/\r?\n/).filter(l => l.trim() !== '');
-      const sep = lines[0].includes('\t') ? '\t' : ',';
-      const matrix = lines.map(line => line.split(sep).map(cell => cell.trim()));
-      const rowsObj = matrixToRowObjects(matrix);
-      lastRawObjectsForMapper = rowsObj;
-      parsedFileName = `Dan_Excel_${new Date().toLocaleDateString('vi-VN').replace(/\//g, '-')}`;
-      parsedExcelRows = mapObjectsToOrderRows(rowsObj);
-
-      if (!parsedExcelRows.length) {
-        if (rowsObj.length > 0) {
-          openManualColMapper();
+        if (!matrix.length) {
+          showToast('File Excel trống hoặc đang bị đặt mật khẩu bảo vệ!', 'error');
           return;
         }
-        showToast('Không nhận diện được dòng dữ liệu hợp lệ!', 'error');
+
+        processExtractedMatrix(matrix);
+      } catch (err) {
+        console.error('Excel read error:', err);
+        showToast(`Lỗi đọc file Excel: ${err.message || 'Định dạng không hợp lệ'}`, 'error');
+      }
+    }
+
+    function detectColumnMapping(headers) {
+      const findIdx = (keywords) => {
+        for (const kw of keywords) {
+          const exact = headers.findIndex(h => h.toLowerCase().trim() === kw);
+          if (exact !== -1) return exact;
+        }
+        for (const kw of keywords) {
+          const part = headers.findIndex(h => h.toLowerCase().includes(kw));
+          if (part !== -1) return part;
+        }
+        return -1;
+      };
+
+      return {
+        storeId: findIdx(['store id', 'storecode', 'store code', 'mã ch', 'ma ch', 'cửa hàng', 'store']),
+        doNo: findIdx(['do', 'do no', 'mã do', 'order no', 'số đơn']),
+        typeOrder: findIdx(['type order', 'order type', 'loại đơn', 'mặt hàng', 'nhóm hàng', 'type']),
+        qty: findIdx(['qty', 'quantity', 'số lượng', 'sl', 'ctn', 'pcs']),
+        weight: findIdx(['weight', 'trọng lượng', 'kg']),
+        lsp: findIdx(['lsp', 'ca', 'shift']),
+        trip: findIdx(['trip', 'chuyến', 'route']),
+        loadingTime: findIdx(['loading time', 'loading', 'giờ xếp']),
+        leadtime: findIdx(['leadtime', 'lead time']),
+        storeName: findIdx(['store name', 'tên ch', 'ten ch', 'tên cửa hàng']),
+        address: findIdx(['address', 'địa chỉ']),
+        district: findIdx(['district', 'quận', 'huyện']),
+        remark: findIdx(['remark', 'ghi chú', 'note'])
+      };
+    }
+
+    function processExtractedMatrix(matrix) {
+      const headerKeywords = ['store id', 'storecode', 'mã ch', 'store', 'do', 'type order', 'qty', 'trip'];
+      let headerIdx = -1;
+      const limitScan = Math.min(matrix.length, 25);
+
+      for (let i = 0; i < limitScan; i++) {
+        const row = matrix[i] || [];
+        const score = row.filter(c => {
+          const v = String(c || '').trim().toLowerCase();
+          return v && headerKeywords.some(k => v === k || v.includes(k));
+        }).length;
+        if (score >= 2) {
+          headerIdx = i;
+          break;
+        }
+      }
+
+      if (headerIdx === -1) headerIdx = 0;
+      stagedRawMatrix = matrix.slice(headerIdx + 1);
+      stagedHeaders = (matrix[headerIdx] || []).map((h, i) => String(h || '').trim() || `Cột ${i + 1}`);
+      stagedColMap = detectColumnMapping(stagedHeaders);
+
+      if (stagedColMap.storeId === -1) {
+        openManualColMapper();
         return;
       }
-      document.getElementById('paste-excel-box').classList.add('hidden');
-      renderExcelPreview();
-    };
+
+      buildStagedRowsAndPreview();
+    }
 
     window.openManualColMapper = function() {
-      if (!lastRawObjectsForMapper.length) {
-        showToast('Chưa có dữ liệu thô để chọn cột!', 'warning');
-        return;
-      }
-      const headers = Object.keys(lastRawObjectsForMapper[0]);
-      document.getElementById('col-map-subtitle').textContent = `Đã đọc ${lastRawObjectsForMapper.length} dòng từ "${parsedFileName}". Hãy chọn cột tương ứng:`;
+      const selects = ['cm-store-id', 'cm-do', 'cm-type', 'cm-qty', 'cm-store-name', 'cm-trip'];
+      const keys = ['storeId', 'doNo', 'typeOrder', 'qty', 'storeName', 'trip'];
 
-      const selectIds = ['cm-store-id', 'cm-do', 'cm-type', 'cm-qty', 'cm-store-name', 'cm-trip'];
-      selectIds.forEach(id => {
-        const sel = document.getElementById(id);
-        if (!sel) return;
-        sel.innerHTML = (id === 'cm-store-id' ? '' : '<option value="">-- Bỏ qua --</option>') +
-          headers.map(h => `<option value="${escAttr(h)}">${escHtml(h)}</option>`).join('');
+      selects.forEach((selId, i) => {
+        const el = document.getElementById(selId);
+        if (!el) return;
+        el.innerHTML = `<option value="-1">-- Bỏ qua --</option>` +
+          stagedHeaders.map((h, idx) => `<option value="${idx}">${escHtml(h)}</option>`).join('');
+        el.value = String(stagedColMap[keys[i]] ?? -1);
       });
 
-      const guess = (keywords) => headers.find(h => keywords.some(k => h.toLowerCase().includes(k))) || '';
-      const gStore = guess(['store id', 'storecode', 'store', 'mã ch', 'cửa hàng', 'site']);
-      const gDo = guess(['do', 'order no', 'mã đh']);
-      const gType = guess(['type', 'loại', 'nhóm']);
-      const gQty = guess(['qty', 'sl', 'số lượng']);
-      const gName = guess(['store name', 'tên']);
-      const gTrip = guess(['trip', 'chuyến']);
-
-      if (gStore) document.getElementById('cm-store-id').value = gStore;
-      if (gDo) document.getElementById('cm-do').value = gDo;
-      if (gType) document.getElementById('cm-type').value = gType;
-      if (gQty) document.getElementById('cm-qty').value = gQty;
-      if (gName) document.getElementById('cm-store-name').value = gName;
-      if (gTrip) document.getElementById('cm-trip').value = gTrip;
-
-      document.getElementById('col-map-modal').classList.remove('hidden');
+      document.getElementById('col-map-modal')?.classList.remove('hidden');
     };
 
     window.applyManualColMapping = function() {
-      const customMap = {
-        storeId: document.getElementById('cm-store-id').value,
-        doCode: document.getElementById('cm-do').value,
-        typeOrder: document.getElementById('cm-type').value,
-        qty: document.getElementById('cm-qty').value,
-        storeName: document.getElementById('cm-store-name').value,
-        trip: document.getElementById('cm-trip').value
-      };
-      if (!customMap.storeId) {
-        showToast('Vui lòng chọn cột Mã Cửa Hàng (Store ID)!', 'warning');
+      stagedColMap.storeId = Number(document.getElementById('cm-store-id').value);
+      stagedColMap.doNo = Number(document.getElementById('cm-do').value);
+      stagedColMap.typeOrder = Number(document.getElementById('cm-type').value);
+      stagedColMap.qty = Number(document.getElementById('cm-qty').value);
+      stagedColMap.storeName = Number(document.getElementById('cm-store-name').value);
+      stagedColMap.trip = Number(document.getElementById('cm-trip').value);
+
+      if (stagedColMap.storeId < 0) {
+        showToast('Bắt buộc chọn cột Mã Cửa Hàng (Store ID)!', 'error');
         return;
       }
-      parsedExcelRows = mapObjectsToOrderRows(lastRawObjectsForMapper, customMap);
-      if (!parsedExcelRows.length) {
-        showToast('Cột đã chọn không có mã cửa hàng hợp lệ!', 'error');
+
+      document.getElementById('col-map-modal')?.classList.add('hidden');
+      buildStagedRowsAndPreview();
+    };
+
+    function buildStagedRowsAndPreview() {
+      const m = stagedColMap;
+      const rows = [];
+
+      stagedRawMatrix.forEach((r, idx) => {
+        const storeId = String(r[m.storeId] || '').trim().toUpperCase();
+        if (!storeId || storeId === 'STORE ID' || storeId === 'TOTAL' || storeId.startsWith('TỔNG')) return;
+
+        const rawDo = m.doNo >= 0 ? String(r[m.doNo] || '').trim() : '';
+        const doNo = rawDo || `DO-${storeId}-${idx + 1}`;
+        const rawType = m.typeOrder >= 0 ? String(r[m.typeOrder] || '').trim() : '';
+        const typeOrder = normalizeTypeOrder(rawType);
+        const qty = m.qty >= 0 ? (parseFloat(String(r[m.qty] || '0').replace(/,/g, '')) || 1) : 1;
+        const weight = m.weight >= 0 ? (parseFloat(String(r[m.weight] || '0').replace(/,/g, '')) || 0) : 0;
+
+        rows.push({
+          storeId,
+          doNo,
+          typeOrder,
+          qty,
+          weight,
+          lsp: m.lsp >= 0 ? String(r[m.lsp] || '').trim() : '',
+          trip: m.trip >= 0 ? String(r[m.trip] || '').trim() : '',
+          loadingTime: m.loadingTime >= 0 ? String(r[m.loadingTime] || '').trim() : '',
+          leadtime: m.leadtime >= 0 ? String(r[m.leadtime] || '').trim() : '',
+          storeName: m.storeName >= 0 ? String(r[m.storeName] || '').trim() : '',
+          address: m.address >= 0 ? String(r[m.address] || '').trim() : '',
+          district: m.district >= 0 ? String(r[m.district] || '').trim() : '',
+          remark: m.remark >= 0 ? String(r[m.remark] || '').trim() : ''
+        });
+      });
+
+      if (!rows.length) {
+        showToast('Không tìm thấy dòng Store ID hợp lệ trong file!', 'error');
+        openManualColMapper();
         return;
       }
-      document.getElementById('col-map-modal').classList.add('hidden');
+
+      stagedMappedRows = rows;
       renderExcelPreview();
+    }
+
+    function renderExcelPreview() {
+      const panel = document.getElementById('excel-preview-panel');
+      const titleEl = document.getElementById('excel-summary-title');
+      const typeGrid = document.getElementById('excel-type-grid');
+
+      const allTasks = groupRowsIntoSeparatedTasks(stagedMappedRows);
+      const giftTasks = allTasks.filter(t => isGiftOrStoreUseType(t.typeOrder));
+
+      if (titleEl) {
+        titleEl.textContent = `📄 ${stagedFileName} · ${stagedMappedRows.length} dòng DO → Tách thành ${allTasks.length} thẻ mặt hàng độc lập`;
+      }
+      document.getElementById('cnt-gift-ch').textContent = giftTasks.length;
+      document.getElementById('cnt-all-ch').textContent = allTasks.length;
+
+      const byType = new Map();
+      allTasks.forEach(t => {
+        byType.set(t.typeOrder, (byType.get(t.typeOrder) || 0) + 1);
+      });
+
+      if (typeGrid) {
+        typeGrid.innerHTML = Array.from(byType.entries()).map(([tp, cnt]) => `
+          <div class="p-2.5 rounded-xl bg-white border border-emerald-200 text-center">
+            <div class="text-[11px] font-bold text-slate-500 truncate">${escHtml(tp)}</div>
+            <div class="text-base font-extrabold text-slate-900">${cnt}</div>
+          </div>
+        `).join('');
+      }
+
+      panel?.classList.remove('hidden');
+      showToast(`Đã đọc xong ${stagedMappedRows.length} dòng dữ liệu! Hãy chọn chế độ nạp bên dưới.`);
+    }
+
+    // Tách riêng từng mặt hàng: key = StoreID__TypeOrder
+    function groupRowsIntoSeparatedTasks(rows) {
+      const map = new Map();
+      rows.forEach(r => {
+        const taskKey = `${r.storeId}__${r.typeOrder}`;
+        if (!map.has(taskKey)) {
+          map.set(taskKey, {
+            taskKey,
+            storeId: r.storeId,
+            storeName: r.storeName || r.storeId,
+            typeOrder: r.typeOrder,
+            trip: r.trip || '',
+            lsp: r.lsp || '',
+            leadtime: r.leadtime || '',
+            loadingTime: r.loadingTime || '',
+            address: r.address || '',
+            district: r.district || '',
+            remark: r.remark || '',
+            dos: [],
+            totalQty: 0,
+            totalWeight: 0,
+            status: 'pending',
+            staffName: '',
+            completedAt: 0,
+            completedDateStr: '',
+            completedTimeStr: '',
+            photoDataUrl: '',
+            photoNote: ''
+          });
+        }
+        const task = map.get(taskKey);
+        if (!task.storeName || task.storeName === task.storeId) task.storeName = r.storeName || task.storeId;
+        if (!task.trip && r.trip) task.trip = r.trip;
+        if (!task.lsp && r.lsp) task.lsp = r.lsp;
+        if (!task.leadtime && r.leadtime) task.leadtime = r.leadtime;
+        if (r.remark && !task.remark.includes(r.remark)) {
+          task.remark = task.remark ? `${task.remark} | ${r.remark}` : r.remark;
+        }
+
+        const existingDo = task.dos.find(d => d.doNo === r.doNo);
+        if (existingDo) {
+          existingDo.qty += r.qty;
+          existingDo.weight += r.weight;
+        } else {
+          task.dos.push({ doNo: r.doNo, qty: r.qty, weight: r.weight, checked: false });
+        }
+        task.totalQty += r.qty;
+        task.totalWeight += r.weight;
+      });
+      return Array.from(map.values());
+    }
+
+    window.commitExcelToFirestore = async function(onlyGiftAndSu) {
+      if (!stagedMappedRows.length) return;
+
+      const filteredRows = onlyGiftAndSu
+        ? stagedMappedRows.filter(r => isGiftOrStoreUseType(r.typeOrder))
+        : stagedMappedRows;
+
+      if (!filteredRows.length) {
+        showToast('File không có dòng Gift / Store Use nào!', 'warning');
+        return;
+      }
+
+      const strategy = document.querySelector('input[name="importStrategy"]:checked')?.value || 'OVERWRITE';
+      const newTasks = groupRowsIntoSeparatedTasks(filteredRows);
+
+      // Tự động sao lưu ca cũ nếu đang có dữ liệu
+      if (currentShift.tasks.length > 0 && strategy === 'OVERWRITE') {
+        await createCloudBackup(`Tự động sao lưu trước khi nạp ${stagedFileName}`);
+      }
+
+      if (strategy === 'MERGE') {
+        const existingMap = new Map(currentShift.tasks.map(t => [t.taskKey, t]));
+        newTasks.forEach(nt => {
+          if (existingMap.has(nt.taskKey)) {
+            const old = existingMap.get(nt.taskKey);
+            nt.dos.forEach(nd => {
+              if (!old.dos.some(od => od.doNo === nd.doNo)) {
+                old.dos.push(nd);
+                old.totalQty += nd.qty;
+              }
+            });
+          } else {
+            existingMap.set(nt.taskKey, nt);
+          }
+        });
+        currentShift.tasks = Array.from(existingMap.values());
+      } else {
+        currentShift = {
+          shiftId: `shift_${Date.now()}`,
+          shiftDate: formatTodayVN(),
+          fileName: stagedFileName,
+          tasks: newTasks
+        };
+      }
+
+      await persistCurrentShiftToCloud();
+      await writeAuditLog('NẠP EXCEL MỚI', `${stagedFileName} (${currentShift.tasks.length} thẻ mặt hàng)`);
+
+      document.getElementById('excel-preview-panel')?.classList.add('hidden');
+      refreshAllUI();
+      switchTab('work');
+      showToast(`Đã nạp thành công ${currentShift.tasks.length} mặt hàng độc lập!`);
+    };
+
+    // =========================================================================
+    // XUẤT BÁO CÁO EXCEL (.XLSX), FILE KÈM ẢNH & COPY GOOGLE SHEETS
+    // =========================================================================
+    window.exportReportXlsx = function() {
+      if (!currentShift.tasks.length) {
+        showToast('Chưa có dữ liệu để xuất báo cáo!', 'warning');
+        return;
+      }
+
+      const rows = currentShift.tasks.map((t, idx) => ({
+        'STT': idx + 1,
+        'Ngày Làm': t.completedDateStr || currentShift.shiftDate,
+        'Giờ Làm': t.completedTimeStr || '',
+        'Store ID': t.storeId,
+        'Tên Cửa Hàng': t.storeName,
+        'Mặt Hàng': t.typeOrder,
+        'Trip': t.trip || '',
+        'Danh Sách DO': (t.dos || []).map(d => `${d.doNo}(${d.qty})`).join(', '),
+        'Tổng SL': t.totalQty,
+        'Trạng Thái': t.status === 'completed' ? 'Hoàn thành (Có ảnh)' : 'Chưa làm',
+        'NV Thực Hiện': t.staffName || '',
+        'Ghi Chú': t.photoNote || t.remark || ''
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 28 }, { wch: 15 }, { wch: 12 }, { wch: 26 }, { wch: 10 }, { wch: 20 }, { wch: 18 }, { wch: 28 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'BaoCao_GS25');
+      XLSX.writeFile(wb, `BaoCao_WH_GS25_${currentShift.shiftDate}.xlsx`);
+      showToast('Đã xuất file báo cáo Excel (.xlsx)!');
     };
 
     window.exportReportWithPhotosHtmlXls = function() {
-      const items = Object.values(shiftData.stores || {});
-      if (!items.length) {
-        showToast('Ca hiện tại chưa có dữ liệu cửa hàng để xuất!', 'warning');
+      if (!currentShift.tasks.length) {
+        showToast('Chưa có dữ liệu để xuất!', 'warning');
         return;
       }
 
-      const dateStr = shiftData.shiftDate || new Date().toLocaleDateString('vi-VN');
-      const rowsHtml = items.map((st, idx) => {
-        const chk = getShiftCheckin(st);
-        const dos = Array.isArray(st.dos) ? st.dos : [];
-        const itemType = st.typeOrder || (dos[0]?.typeOrder) || '';
-        const totalQty = dos.reduce((s, d) => s + (Number(d.qty) || 0), 0);
-        const doSummary = dos.map(d => `${d.doCode} (SL: ${d.qty})`).join('<br/>');
-        const imgTag = (chk && chk.imageBase64)
-          ? `<img src="${chk.imageBase64}" width="160" height="120" style="object-fit:cover;border-radius:6px;" />`
-          : 'Chưa chụp ảnh';
+      const trs = currentShift.tasks.map((t, idx) => `
+        <tr>
+          <td>${idx + 1}</td>
+          <td>${escHtml(t.completedDateStr || currentShift.shiftDate)}</td>
+          <td>${escHtml(t.completedTimeStr || '')}</td>
+          <td><b>${escHtml(t.storeId)}</b></td>
+          <td>${escHtml(t.storeName)}</td>
+          <td>${escHtml(t.typeOrder)}</td>
+          <td>${escHtml(t.trip || '')}</td>
+          <td>${t.totalQty}</td>
+          <td>${t.status === 'completed' ? 'Hoàn thành' : 'Chưa làm'}</td>
+          <td>${escHtml(t.staffName || '')}</td>
+          <td>${escHtml(t.photoNote || t.remark || '')}</td>
+          <td style="width:160px;height:110px;text-align:center;">
+            ${t.photoDataUrl ? `<img src="${t.photoDataUrl}" width="150" height="105" />` : 'Chưa chụp'}
+          </td>
+        </tr>
+      `).join('');
 
-        return `
-          <tr>
-            <td style="text-align:center;">${idx + 1}</td>
-            <td><strong>${escHtml(st.storeId)}</strong></td>
-            <td><strong>${escHtml(itemType)}</strong></td>
-            <td>${escHtml(st.storeName)}</td>
-            <td>${escHtml(st.trip || '')}</td>
-            <td>${doSummary}</td>
-            <td style="text-align:center;font-weight:bold;">${totalQty}</td>
-            <td style="text-align:center;">${isStoreCompleted(st) ? 'Đã xong + Ảnh' : 'Chưa hoàn tất'}</td>
-            <td>${escHtml(chk?.staffName || st.completedBy || '')}</td>
-            <td>${escHtml(chk?.createdAtStr || st.completedAtStr || '')}</td>
-            <td>${escHtml(chk?.note || st.remark || '')}</td>
-            <td style="text-align:center;width:170px;height:128px;">${imgTag}</td>
-          </tr>
-        `;
-      }).join('');
-
-      const fullDoc = `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
-        <head><meta charset="UTF-8" /></head>
+      const htmlDoc = `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+        <head><meta charset="UTF-8"></head>
         <body>
-          <h3>BÁO CÁO KHO GS25 (${escHtml(shiftData.fileName || '')}) - NGÀY ${escHtml(dateStr)}</h3>
-          <table border="1" cellspacing="0" cellpadding="6" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
-            <thead>
-              <tr style="background:#0f172a;color:#ffffff;font-weight:bold;">
-                <th>STT</th>
-                <th>Store ID</th>
-                <th>Mặt Hàng</th>
-                <th>Tên Cửa Hàng</th>
-                <th>Trip</th>
-                <th>Chi tiết DO</th>
-                <th>Tổng SL</th>
-                <th>Trạng Thái</th>
-                <th>NV Check</th>
-                <th>Thời Gian Check</th>
-                <th>Ghi Chú</th>
-                <th>Hình Ảnh Check Thực Tế</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
+          <table border="1" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:12px;">
+            <tr style="background:#0f172a;color:#ffffff;font-weight:bold;">
+              <th>STT</th><th>Ngày Làm</th><th>Giờ Làm</th><th>Store ID</th><th>Tên Cửa Hàng</th>
+              <th>Mặt Hàng</th><th>Trip</th><th>Tổng SL</th><th>Trạng Thái</th><th>NV Thực Hiện</th>
+              <th>Ghi Chú</th><th>Hình Ảnh Check</th>
+            </tr>
+            ${trs}
           </table>
         </body>
         </html>
       `;
 
-      const blob = new Blob(['\ufeff', fullDoc], { type: 'application/vnd.ms-excel;charset=utf-8' });
+      const blob = new Blob(['\ufeff', htmlDoc], { type: 'application/vnd.ms-excel;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `BaoCao_GS25_KemAnh_${dateStr.replace(/\//g, '-')}.xls`;
+      a.download = `BaoCao_KemAnh_GS25_${currentShift.shiftDate}.xls`;
       document.body.appendChild(a);
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      showToast('Đã tải file báo cáo kèm hình ảnh về máy!');
+      showToast('Đã tải file báo cáo kèm hình ảnh trực tiếp!');
     };
 
     window.copyShiftTableForGoogleSheets = function() {
-      const items = Object.values(shiftData.stores || {});
-      if (!items.length) {
-        showToast('Ca hiện tại chưa có dữ liệu để copy!', 'warning');
+      if (!currentShift.tasks.length) {
+        showToast('Chưa có dữ liệu để copy!', 'warning');
         return;
       }
+      const header = ['Ngày Làm', 'Giờ Làm', 'Store ID', 'Tên Cửa Hàng', 'Mặt Hàng', 'Trip', 'Tổng SL', 'Trạng Thái', 'NV Thực Hiện', 'Ghi Chú'].join('\t');
+      const lines = currentShift.tasks.map(t => [
+        t.completedDateStr || currentShift.shiftDate,
+        t.completedTimeStr || '',
+        t.storeId,
+        t.storeName,
+        t.typeOrder,
+        t.trip || '',
+        t.totalQty,
+        t.status === 'completed' ? 'Hoàn thành (Có ảnh)' : 'Chưa làm',
+        t.staffName || '',
+        (t.photoNote || t.remark || '').replace(/\s+/g, ' ')
+      ].join('\t'));
 
-      const dateStr = shiftData.shiftDate || new Date().toLocaleDateString('vi-VN');
-      const header = ['Ngày Ca', 'Store ID', 'Tên Cửa Hàng', 'Mặt Hàng', 'Trip', 'LSP', 'Số DO', 'Tổng SL', 'Trạng Thái', 'NV Check', 'Giờ Check', 'Ghi Chú'].join('\t');
-      const lines = items.map(st => {
-        const chk = getShiftCheckin(st);
-        const dos = Array.isArray(st.dos) ? st.dos : [];
-        const itemType = st.typeOrder || (dos[0]?.typeOrder) || '';
-        const totalQty = dos.reduce((s, d) => s + (Number(d.qty) || 0), 0);
-        return [
-          dateStr,
-          st.storeId,
-          st.storeName,
-          itemType,
-          st.trip || '',
-          st.lsp || '',
-          dos.length,
-          totalQty,
-          isStoreCompleted(st) ? 'Đã xong + Ảnh' : 'Chưa hoàn tất',
-          chk?.staffName || st.completedBy || '',
-          chk?.createdAtStr || st.completedAtStr || '',
-          (chk?.note || st.remark || '').replace(/[\t\r\n]+/g, ' ')
-        ].join('\t');
-      });
-
-      const tsv = [header, ...lines].join('\n');
       const ta = document.createElement('textarea');
-      ta.value = tsv;
+      ta.value = [header, ...lines].join('\n');
       ta.style.position = 'fixed';
       ta.style.left = '-9999px';
       document.body.appendChild(ta);
       ta.select();
-      try {
-        document.execCommand('copy');
-        showToast('Đã copy toàn bộ bảng! Mở Google Sheet và bấm Ctrl+V để dán.');
-      } catch (e) {
-        showToast('Không thể copy tự động!', 'error');
-      }
-      document.body.removeChild(ta);
-    };
-
-    function renderExcelPreview() {
-      const panel = document.getElementById('excel-preview-panel');
-      const titleEl = document.getElementById('excel-summary-title');
-      const gridEl = document.getElementById('excel-type-grid');
-
-      const allStoresSet = new Set();
-      const giftStoresSet = new Set();
-      const typeStats = new Map();
-
-      parsedExcelRows.forEach(r => {
-        allStoresSet.add(r.storeId);
-        const isNormal = String(r.typeOrder || '').toLowerCase() === 'normal';
-        if (!isNormal) giftStoresSet.add(r.storeId);
-
-        const tKey = r.typeOrder || 'Normal';
-        if (!typeStats.has(tKey)) typeStats.set(tKey, { type: tKey, dos: 0, qty: 0 });
-        const item = typeStats.get(tKey);
-        item.dos += 1;
-        item.qty += Number(r.qty) || 0;
-      });
-
-      titleEl.textContent = `📄 ${parsedFileName} · ${parsedExcelRows.length} dòng DO (${allStoresSet.size} cửa hàng)`;
-      document.getElementById('cnt-gift-ch').textContent = giftStoresSet.size;
-      document.getElementById('cnt-all-ch').textContent = allStoresSet.size;
-
-      gridEl.innerHTML = Array.from(typeStats.values()).map(t => `
-        <div class="p-2.5 rounded-xl bg-white border border-slate-200 text-center">
-          <div class="text-[11px] font-extrabold text-slate-700 truncate">${escHtml(t.type)}</div>
-          <div class="text-sm font-black text-emerald-700 mt-0.5">${t.dos} DO</div>
-          <div class="text-[10px] text-slate-500">SL: ${t.qty.toLocaleString('vi-VN')}</div>
-        </div>
-      `).join('');
-
-      panel.classList.remove('hidden');
-      showToast(`Đã đọc xong ${parsedExcelRows.length} dòng từ file Excel!`);
-    }
-
-    window.commitExcelToFirestore = async function(onlyGiftSu) {
-      if (!parsedExcelRows.length) {
-        showToast('Chưa có dữ liệu Excel để nạp!', 'warning');
-        return;
-      }
-
-      const rowsToImport = onlyGiftSu
-        ? parsedExcelRows.filter(r => String(r.typeOrder || '').toLowerCase() !== 'normal')
-        : parsedExcelRows;
-
-      if (!rowsToImport.length) {
-        showToast('File Excel không có dòng Gift / Store Use nào!', 'warning');
-        return;
-      }
-
-      const strategy = document.querySelector('input[name="importStrategy"]:checked')?.value || 'OVERWRITE';
-      const existingStoresCount = Object.keys(shiftData.stores || {}).length;
-
-      if (strategy === 'OVERWRITE' && existingStoresCount > 0) {
-        await createCloudBackupSnapshot(`Tự động sao lưu trước khi nạp ${parsedFileName}`);
-      }
-
-      const nextStores = strategy === 'MERGE'
-        ? normalizeShiftStoresToItems(shiftData.stores || {})
-        : {};
-
-      rowsToImport.forEach(r => {
-        const itemType = normalizeTypeOrder(r.typeOrder);
-        const itemKey = makeItemKey(r.storeId, itemType);
-
-        if (!nextStores[itemKey]) {
-          nextStores[itemKey] = {
-            itemKey,
-            storeId: r.storeId,
-            typeOrder: itemType,
-            storeName: r.storeName || r.storeId,
-            lsp: r.lsp || '',
-            trip: r.trip || '',
-            leadtime: r.leadtime || '',
-            address: r.address || '',
-            district: r.district || '',
-            remark: r.remark || '',
-            status: 'pending',
-            dos: []
-          };
-        }
-        const st = nextStores[itemKey];
-        if (!st.storeName && r.storeName) st.storeName = r.storeName;
-        if (!st.trip && r.trip) st.trip = r.trip;
-        if (!st.lsp && r.lsp) st.lsp = r.lsp;
-        if (!st.leadtime && r.leadtime) st.leadtime = r.leadtime;
-        if (!st.address && r.address) st.address = r.address;
-        if (!st.district && r.district) st.district = r.district;
-        if (r.remark && !st.remark.includes(r.remark)) {
-          st.remark = st.remark ? `${st.remark} | ${r.remark}` : r.remark;
-        }
-
-        const existingDoIdx = st.dos.findIndex(d => d.doCode === r.doCode);
-        if (existingDoIdx !== -1 && strategy === 'MERGE') {
-          st.dos[existingDoIdx].qty = r.qty;
-          st.dos[existingDoIdx].weight = r.weight;
-          st.dos[existingDoIdx].typeOrder = itemType;
-        } else {
-          st.dos.push({
-            doCode: r.doCode,
-            typeOrder: itemType,
-            qty: r.qty,
-            weight: r.weight,
-            loadingTime: r.loadingTime || '',
-            checked: false
-          });
-        }
-      });
-
-      const nowObj = new Date();
-      const nowStr = nowObj.toLocaleString('vi-VN');
-      const newShiftId = strategy === 'OVERWRITE'
-        ? `shift_${nowObj.getTime()}`
-        : (shiftData.shiftId || `shift_${nowObj.getTime()}`);
-      const newShiftDate = strategy === 'OVERWRITE'
-        ? nowObj.toLocaleDateString('vi-VN')
-        : (shiftData.shiftDate || nowObj.toLocaleDateString('vi-VN'));
-
-      shiftData = {
-        shiftId: newShiftId,
-        shiftDate: newShiftDate,
-        fileName: parsedFileName || 'GS25 Order',
-        updatedAtStr: nowStr,
-        stores: nextStores
-      };
-
-      try { localStorage.setItem(LS_SHIFT_CACHE, JSON.stringify(shiftData)); } catch (e) {}
-      document.getElementById('excel-preview-panel').classList.add('hidden');
-      refreshUI();
-
-      try {
-        await setDoc(doc(db, 'wh_orders', 'current_shift'), shiftData);
-        await writeAuditLog(
-          strategy === 'OVERWRITE' ? 'NẠP CA EXCEL MỚI' : 'GỘP BỔ SUNG EXCEL',
-          `${parsedFileName} (${Object.keys(nextStores).length} thẻ mặt hàng · ${onlyGiftSu ? 'Gift & SU' : 'Toàn bộ'})`
-        );
-        showToast(`Đã nạp ${Object.keys(nextStores).length} thẻ mặt hàng lên hệ thống kho!`);
-      } catch (err) {
-        showToast(`Đã nạp ${Object.keys(nextStores).length} mặt hàng trên máy này (tự đồng bộ khi có mạng)!`, 'warning');
-      }
-
-      switchTab('work');
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Đã copy toàn bộ bảng dữ liệu! Hãy mở Google Sheets và nhấn Ctrl+V.');
     };
 
     // =========================================================================
-    // TAB 4: BACKUP, RESTORE & AUDIT LOGS
+    // SAO LƯU, KHÔI PHỤC, XÓA SAO LƯU & CÀI ĐẶT PIN
     // =========================================================================
-    async function createCloudBackupSnapshot(reasonLabel) {
-      const storeCount = Object.keys(shiftData.stores || {}).length;
-      if (!storeCount) return;
-
-      const snapshot = {
-        label: reasonLabel || 'Sao lưu thủ công',
-        shiftId: shiftData.shiftId || '',
-        shiftDate: shiftData.shiftDate || new Date().toLocaleDateString('vi-VN'),
-        fileName: shiftData.fileName || 'Ca làm việc',
-        storeCount,
+    async function createCloudBackup(label) {
+      const now = formatNowDateTimeVN();
+      const backupObj = {
+        label,
+        fileName: currentShift.fileName,
+        shiftId: currentShift.shiftId,
+        shiftDate: currentShift.shiftDate,
+        storeCount: currentShift.tasks.length,
+        createdAtStr: now.fullStr,
         createdBy: session.staffName || 'Quản lý',
-        createdAtStr: new Date().toLocaleString('vi-VN'),
         timestamp: Date.now(),
-        shiftDataJson: JSON.stringify(shiftData)
+        shiftDataJson: JSON.stringify(currentShift)
       };
 
-      backupsArray.unshift({ id: `local_${snapshot.timestamp}`, ...snapshot });
-      renderBackupsList();
-
-      try {
-        await addDoc(collection(db, 'wh_backups'), snapshot);
-      } catch (e) {}
+      if (db) {
+        try {
+          await addDoc(collection(db, 'wh_backups'), backupObj);
+          return;
+        } catch (e) {}
+      }
+      backupsArray.unshift({ id: `local_${Date.now()}`, ...backupObj });
     }
 
     window.manualBackupNow = async function() {
-      const storeCount = Object.keys(shiftData.stores || {}).length;
-      if (!storeCount) {
-        showToast('Ca hiện tại chưa có dữ liệu cửa hàng để sao lưu!', 'warning');
-        return;
-      }
-      await createCloudBackupSnapshot('Sao lưu thủ công bởi Quản lý');
-      await writeAuditLog('SAO LƯU ĐÁM MÂY', `${shiftData.fileName} (${storeCount} CH)`);
+      await createCloudBackup('Sao lưu thủ công');
+      await writeAuditLog('SAO LƯU THỦ CÔNG', `${currentShift.fileName} (${currentShift.tasks.length} mặt hàng)`);
+      renderBackupsList();
       showToast('Đã tạo bản sao lưu thành công!');
     };
 
     window.restoreBackupFromCloud = async function(backupId) {
-      const found = backupsArray.find(b => b.id === backupId);
-      if (!found || !found.shiftDataJson) {
+      const b = backupsArray.find(x => x.id === backupId);
+      if (!b || !b.shiftDataJson) {
         showToast('Không tìm thấy dữ liệu bản sao lưu này!', 'error');
         return;
       }
-
       try {
-        const parsed = JSON.parse(found.shiftDataJson);
-        if (!parsed || !parsed.stores) throw new Error('Dữ liệu sao lưu không hợp lệ');
-
-        shiftData = {
-          shiftId: parsed.shiftId || `restored_${Date.now()}`,
-          shiftDate: parsed.shiftDate || new Date().toLocaleDateString('vi-VN'),
-          fileName: parsed.fileName || 'Bản khôi phục',
-          updatedAtStr: new Date().toLocaleString('vi-VN'),
-          stores: normalizeShiftStoresToItems(parsed.stores)
-        };
-
-        try { localStorage.setItem(LS_SHIFT_CACHE, JSON.stringify(shiftData)); } catch (e) {}
-        refreshUI();
-
-        await setDoc(doc(db, 'wh_orders', 'current_shift'), shiftData);
-        await writeAuditLog('KHÔI PHỤC SAO LƯU', `${shiftData.fileName} (${Object.keys(shiftData.stores).length} CH)`);
-        showToast('Đã khôi phục dữ liệu ca thành công!');
+        const parsed = JSON.parse(b.shiftDataJson);
+        currentShift = parsed;
+        await persistCurrentShiftToCloud();
+        await writeAuditLog('KHÔI PHỤC SAO LƯU', `${b.fileName} (${b.createdAtStr})`);
+        refreshAllUI();
         switchTab('work');
-      } catch (err) {
-        showToast('Lỗi khôi phục dữ liệu: ' + err.message, 'error');
+        showToast(`Đã khôi phục ca "${b.fileName}"!`);
+      } catch (e) {
+        showToast('Lỗi đọc dữ liệu sao lưu!', 'error');
       }
     };
 
     window.downloadJsonBackup = function() {
       const payload = {
-        exportedAt: new Date().toLocaleString('vi-VN'),
-        shiftData,
-        checkinsMap
+        exportedAt: formatNowDateTimeVN().fullStr,
+        shift: currentShift,
+        checkins: Array.from(checkinsMap.values())
       };
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `WH_GS25_Backup_${Date.now()}.json`;
+      a.download = `Backup_WH_GS25_${currentShift.shiftDate}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -3194,30 +2793,110 @@ function doPost(e) {
       const reader = new FileReader();
       reader.onload = async (e) => {
         try {
-          const parsed = JSON.parse(e.target.result);
-          if (!parsed || !parsed.shiftData || !parsed.shiftData.stores) {
-            throw new Error('Tệp JSON không đúng định dạng WH TOOL');
+          const data = JSON.parse(e.target.result);
+          if (data.shift && Array.isArray(data.shift.tasks)) {
+            currentShift = data.shift;
+            await persistCurrentShiftToCloud();
           }
-          shiftData = {
-            ...parsed.shiftData,
-            stores: normalizeShiftStoresToItems(parsed.shiftData.stores)
-          };
-          if (parsed.checkinsMap && typeof parsed.checkinsMap === 'object') {
-            checkinsMap = { ...checkinsMap, ...parsed.checkinsMap };
-            try { localStorage.setItem(LS_CHECKINS_CACHE, JSON.stringify(checkinsMap)); } catch (err) {}
+          if (Array.isArray(data.checkins)) {
+            data.checkins.forEach(c => {
+              if (c.id) checkinsMap.set(c.id, c);
+            });
           }
-          try { localStorage.setItem(LS_SHIFT_CACHE, JSON.stringify(shiftData)); } catch (err) {}
-          refreshUI();
-          await setDoc(doc(db, 'wh_orders', 'current_shift'), shiftData);
-          await writeAuditLog('NẠP FILE JSON SAO LƯU', file.name);
-          showToast('Đã khôi phục dữ liệu từ file JSON!');
+          refreshAllUI();
           switchTab('work');
+          showToast('Đã khôi phục dữ liệu từ file JSON thành công!');
         } catch (err) {
-          showToast('Lỗi đọc file JSON: ' + err.message, 'error');
+          showToast('File JSON không hợp lệ!', 'error');
         }
       };
       reader.readAsText(file);
       event.target.value = '';
+    };
+
+    window.handleDeleteBackupClick = async function(backupId) {
+      if (pendingDeleteBackupId !== backupId) {
+        pendingDeleteBackupId = backupId;
+        renderBackupsList();
+        setTimeout(() => {
+          if (pendingDeleteBackupId === backupId) {
+            pendingDeleteBackupId = null;
+            renderBackupsList();
+          }
+        }, 4000);
+        return;
+      }
+
+      pendingDeleteBackupId = null;
+      const target = backupsArray.find(b => b.id === backupId);
+      backupsArray = backupsArray.filter(b => b.id !== backupId);
+      renderBackupsList();
+
+      if (String(backupId).startsWith('local_')) {
+        showToast('Đã xóa bản sao lưu cục bộ!');
+        return;
+      }
+
+      try {
+        await deleteDoc(doc(db, 'wh_backups', backupId));
+        await writeAuditLog('XÓA BẢN SAO LƯU', `${target?.fileName || backupId}`);
+        showToast('Đã xóa bản sao lưu thành công!');
+      } catch (err) {
+        if (target) {
+          backupsArray.unshift(target);
+          renderBackupsList();
+        }
+        showToast('Firebase đang chặn xóa wh_backups! Hãy vào tab Cài đặt -> Copy mã Rules mới và Publish trên Firebase 1 lần.', 'error');
+      }
+    };
+
+    window.handleDeleteAllBackupsClick = async function() {
+      if (!backupsArray.length) {
+        showToast('Hiện không có bản sao lưu nào để xóa!', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('btn-delete-all-backups');
+      if (!pendingDeleteAllBackups) {
+        pendingDeleteAllBackups = true;
+        if (btn) {
+          btn.textContent = '⚠️ Bấm lần nữa để XÓA HẾT';
+          btn.className = 'px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-extrabold shadow-sm transition';
+        }
+        setTimeout(() => {
+          if (pendingDeleteAllBackups) {
+            pendingDeleteAllBackups = false;
+            if (btn) {
+              btn.textContent = '🗑️ Xóa tất cả sao lưu';
+              btn.className = 'px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 border border-rose-200 text-rose-700 hover:text-white text-xs font-extrabold transition';
+            }
+          }
+        }, 4000);
+        return;
+      }
+
+      pendingDeleteAllBackups = false;
+      if (btn) {
+        btn.textContent = '🗑️ Xóa tất cả sao lưu';
+        btn.className = 'px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-600 border border-rose-200 text-rose-700 hover:text-white text-xs font-extrabold transition';
+      }
+
+      const backupSnapshot = [...backupsArray];
+      backupsArray = [];
+      renderBackupsList();
+
+      try {
+        const snap = await getDocs(collection(db, 'wh_backups'));
+        const deletions = [];
+        snap.forEach(d => deletions.push(deleteDoc(doc(db, 'wh_backups', d.id))));
+        await Promise.all(deletions);
+        await writeAuditLog('XÓA TẤT CẢ SAO LƯU', `Đã dọn ${snap.size} bản sao lưu cũ`);
+        showToast(`Đã xóa sạch ${snap.size} bản sao lưu!`);
+      } catch (err) {
+        backupsArray = backupSnapshot;
+        renderBackupsList();
+        showToast('Firebase đang chặn xóa wh_backups! Hãy vào tab Cài đặt -> Copy mã Rules mới và Publish trên Firebase 1 lần.', 'error');
+      }
     };
 
     function renderBackupsList() {
@@ -3227,51 +2906,56 @@ function doPost(e) {
         box.innerHTML = `<div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-400 text-center">Chưa có bản sao lưu nào trên hệ thống.</div>`;
         return;
       }
-      box.innerHTML = backupsArray.map(b => `
-        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div class="text-xs font-extrabold text-slate-900">${escHtml(b.label || 'Sao lưu')} · ${escHtml(b.fileName || '')}</div>
-            <div class="text-[11px] text-slate-500">${b.storeCount || 0} CH · ${escHtml(b.createdAtStr || '')} · Bởi ${escHtml(b.createdBy || 'Quản lý')}</div>
+      box.innerHTML = backupsArray.map(b => {
+        const isConfirming = pendingDeleteBackupId === b.id;
+        const delBtnClass = isConfirming
+          ? 'px-3 py-1.5 rounded-lg bg-rose-600 text-white text-xs font-extrabold shadow-sm transition'
+          : 'px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 text-xs font-extrabold transition';
+        const delBtnText = isConfirming ? '⚠️ Xác nhận xóa?' : '🗑️ Xóa';
+
+        return `
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-extrabold text-slate-900">${escHtml(b.label || 'Sao lưu')} · ${escHtml(b.fileName || '')}</div>
+              <div class="text-[11px] text-slate-500">${b.storeCount || 0} mục · ${escHtml(b.createdAtStr || '')} · Bởi ${escHtml(b.createdBy || 'Quản lý')}</div>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="restoreBackupFromCloud('${escAttr(b.id)}')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-300 text-xs font-extrabold transition">
+                Khôi phục ca này
+              </button>
+              <button type="button" onclick="handleDeleteBackupClick('${escAttr(b.id)}')" class="${delBtnClass}">
+                ${delBtnText}
+              </button>
+            </div>
           </div>
-          <button type="button" onclick="restoreBackupFromCloud('${escAttr(b.id)}')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-300 text-xs font-extrabold transition">
-            Khôi phục ca này
-          </button>
-        </div>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function renderLogsList() {
       const box = document.getElementById('logs-list-box');
       if (!box) return;
       if (!logsArray.length) {
-        box.innerHTML = `<div class="py-6 text-center text-xs text-slate-400">Chưa có nhật ký thao tác nào.</div>`;
+        box.innerHTML = `<div class="py-4 text-xs text-slate-400 text-center">Chưa có nhật ký thao tác.</div>`;
         return;
       }
       box.innerHTML = logsArray.map(l => `
-        <div class="py-2.5 flex items-start justify-between gap-2 text-xs">
+        <div class="py-2 flex items-center justify-between gap-2 text-xs">
           <div>
-            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-extrabold text-[10px]">${escHtml(l.action || '')}</span>
-            <span class="font-semibold text-slate-700 ml-1.5">${escHtml(l.detail || '')}</span>
+            <span class="font-extrabold text-slate-900">${escHtml(l.action || '')}</span>
+            <span class="text-slate-600"> · ${escHtml(l.detail || '')}</span>
           </div>
-          <div class="text-right text-[10px] text-slate-400 shrink-0">
-            <div class="font-bold text-slate-600">${escHtml(l.staffName || '')}</div>
-            <div>${escHtml(l.timeStr || '')}</div>
-          </div>
+          <div class="text-[11px] text-slate-400 shrink-0">${escHtml(l.staffName || '')} · ${escHtml(l.timeStr || '')}</div>
         </div>
       `).join('');
     }
 
-    // =========================================================================
-    // TAB 5: SETTINGS (UPDATE SHA-256 PINS & COPY RULES)
-    // =========================================================================
     window.updatePinsSha256 = async function() {
-      const staffInp = document.getElementById('set-staff-pin');
-      const mgrInp = document.getElementById('set-mgr-pin');
-      const newStaff = staffInp.value.trim();
-      const newMgr = mgrInp.value.trim();
+      const newStaff = (document.getElementById('set-staff-pin')?.value || '').trim();
+      const newMgr = (document.getElementById('set-mgr-pin')?.value || '').trim();
 
       if (!newStaff && !newMgr) {
-        showToast('Hãy nhập ít nhất 1 mã PIN mới (4–6 chữ số)!', 'warning');
+        showToast('Nhập ít nhất 1 mã PIN mới (4–6 số) để lưu!', 'warning');
         return;
       }
       if ((newStaff && !/^\d{4,6}$/.test(newStaff)) || (newMgr && !/^\d{4,6}$/.test(newMgr))) {
@@ -3279,108 +2963,76 @@ function doPost(e) {
         return;
       }
 
-      const prevManagerHash = securityHashes.managerPinHash || await sha256(DEFAULT_MGR_PIN);
-      const nextStaffHash = newStaff ? await sha256(newStaff) : (securityHashes.staffPinHash || await sha256(DEFAULT_STAFF_PIN));
-      const nextMgrHash = newMgr ? await sha256(newMgr) : prevManagerHash;
+      const prevMgrHash = securitySettings.managerPinHash || await hashPinSha256('9999');
+      const nextStaffHash = newStaff ? await hashPinSha256(newStaff) : (securitySettings.staffPinHash || await hashPinSha256('2525'));
+      const nextMgrHash = newMgr ? await hashPinSha256(newMgr) : prevMgrHash;
 
-      if (nextStaffHash === nextMgrHash) {
-        showToast('PIN Nhân viên và PIN Quản lý phải khác nhau!', 'error');
-        return;
+      securitySettings = { staffPinHash: nextStaffHash, managerPinHash: nextMgrHash };
+      try { localStorage.setItem(LS_KEYS.SETTINGS, JSON.stringify(securitySettings)); } catch (e) {}
+
+      if (db) {
+        try {
+          await setDoc(doc(db, 'wh_settings', 'security'), {
+            staffPinHash: nextStaffHash,
+            managerPinHash: nextMgrHash,
+            prevManagerPinHash: prevMgrHash,
+            updatedAt: Date.now(),
+            updatedBy: session.staffName || 'Quản lý'
+          });
+        } catch (err) {
+          showToast('Đã lưu PIN trên máy này (kiểm tra Rules Firebase để đồng bộ toàn kho).', 'warning');
+          return;
+        }
       }
 
-      securityHashes = { staffPinHash: nextStaffHash, managerPinHash: nextMgrHash };
-      try { localStorage.setItem(LS_SEC_CACHE, JSON.stringify(securityHashes)); } catch (e) {}
-
-      try {
-        await setDoc(doc(db, 'wh_settings', 'security'), {
-          staffPinHash: nextStaffHash,
-          managerPinHash: nextMgrHash,
-          prevManagerPinHash: prevManagerHash,
-          updatedAtStr: new Date().toLocaleString('vi-VN'),
-          updatedBy: session.staffName || 'Quản lý'
-        });
-        await writeAuditLog('ĐỔI MÃ PIN BẢO MẬT', 'Cập nhật mã PIN 2 cấp SHA-256');
-        staffInp.value = '';
-        mgrInp.value = '';
-        showToast('Đã lưu và đồng bộ mã PIN mới cho toàn kho!');
-      } catch (err) {
-        showToast('Đã lưu PIN trên máy này. Hãy kiểm tra Firestore Rules để đồng bộ toàn kho!', 'warning');
-      }
+      document.getElementById('set-staff-pin').value = '';
+      document.getElementById('set-mgr-pin').value = '';
+      await writeAuditLog('ĐỔI MÃ PIN', 'Cập nhật bảo mật SHA-256');
+      showToast('Đã lưu và đồng bộ mã PIN mới cho toàn kho!');
     };
 
     window.copyRulesToClipboard = function() {
-      const pre = document.getElementById('rules-pre-block');
-      if (!pre) return;
+      const rules = document.getElementById('rules-pre-block')?.textContent || '';
       const ta = document.createElement('textarea');
-      ta.value = pre.textContent;
+      ta.value = rules;
       ta.style.position = 'fixed';
       ta.style.left = '-9999px';
       document.body.appendChild(ta);
       ta.select();
-      try {
-        document.execCommand('copy');
-        showToast('Đã sao chép mã Firestore Rules vào bộ nhớ tạm!');
-      } catch (e) {
-        showToast('Không thể tự động sao chép, vui lòng bôi đen khung mã để copy!', 'error');
-      }
-      document.body.removeChild(ta);
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Đã copy mã Rules! Dán vào Firebase Console -> Firestore -> Rules và bấm Publish.');
     };
 
     // =========================================================================
-    // BOOTSTRAP APPLICATION
+    // KHỞI ĐỘNG ỨNG DỤNG
     // =========================================================================
-    async function bootstrapApp() {
+    function bootstrapApp() {
       try {
-        const cachedAuth = JSON.parse(localStorage.getItem(LS_AUTH) || 'null');
-        if (cachedAuth && typeof cachedAuth === 'object') {
-          session = {
-            unlocked: Boolean(cachedAuth.unlocked),
-            role: cachedAuth.role || 'none',
-            staffName: cachedAuth.staffName || ''
-          };
-          if (session.staffName) {
-            document.getElementById('gate-staff-name').value = session.staffName;
-          }
+        const savedSession = JSON.parse(localStorage.getItem(LS_KEYS.SESSION) || 'null');
+        if (savedSession && savedSession.unlocked) {
+          session = savedSession;
         }
       } catch (e) {}
 
       try {
-        const cachedSec = JSON.parse(localStorage.getItem(LS_SEC_CACHE) || 'null');
-        if (cachedSec && cachedSec.staffPinHash && cachedSec.managerPinHash) {
-          securityHashes = cachedSec;
-        } else {
-          securityHashes = {
-            staffPinHash: await sha256(DEFAULT_STAFF_PIN),
-            managerPinHash: await sha256(DEFAULT_MGR_PIN)
-          };
-        }
-      } catch (e) {
-        securityHashes = {
-          staffPinHash: await sha256(DEFAULT_STAFF_PIN),
-          managerPinHash: await sha256(DEFAULT_MGR_PIN)
-        };
-      }
-
-      try {
-        const cachedShift = JSON.parse(localStorage.getItem(LS_SHIFT_CACHE) || 'null');
-        if (cachedShift && cachedShift.stores) {
-          shiftData = {
-            ...cachedShift,
-            stores: normalizeShiftStoresToItems(cachedShift.stores)
-          };
-        }
+        const savedSettings = JSON.parse(localStorage.getItem(LS_KEYS.SETTINGS) || 'null');
+        if (savedSettings) securitySettings = savedSettings;
       } catch (e) {}
 
       try {
-        const cachedCheckins = JSON.parse(localStorage.getItem(LS_CHECKINS_CACHE) || 'null');
-        if (cachedCheckins && typeof cachedCheckins === 'object') {
-          checkinsMap = cachedCheckins;
-        }
+        const savedShift = JSON.parse(localStorage.getItem(LS_KEYS.SHIFT) || 'null');
+        if (savedShift && Array.isArray(savedShift.tasks)) currentShift = savedShift;
+      } catch (e) {}
+
+      try {
+        const savedCheckins = JSON.parse(localStorage.getItem(LS_KEYS.CHECKINS) || 'null');
+        if (Array.isArray(savedCheckins)) checkinsMap = new Map(savedCheckins);
       } catch (e) {}
 
       applySessionUI();
-      refreshUI();
-      initRealtimeListeners();
+      refreshAllUI();
+      initFirebaseAndListeners();
     }
 
     bootstrapApp();
