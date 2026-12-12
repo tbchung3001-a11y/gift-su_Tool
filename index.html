@@ -425,23 +425,29 @@
           </div>
         </div>
 
-        <!-- 2. Kết nối Firebase & Tạo file index.html gắn sẵn cấu hình -->
-        <div class="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-3">
-          <div class="text-xs font-black uppercase text-emerald-900">2. Kết nối Firebase `kho-gift-wh` &amp; Gắn sẵn cho mọi PDA</div>
-          <p class="text-xs text-slate-700 leading-relaxed">
-            Dán chuỗi <code>firebaseConfig</code> của dự án <b>kho-gift-wh</b> vào ô bên dưới, sau đó bấm <b>⬇️ Tải file index.html đã gắn sẵn Firebase</b> và tải file đó lên GitHub. Từ lúc đó, <b>bất kỳ máy PDA hay điện thoại nào</b> mở link <code>tbchung3001-a11y.github.io/gift-su_Tool/</code> đều tự động vào thẳng <b>Trực tuyến · kho-gift-wh</b>!
-          </p>
-          <textarea id="setting-fb-config" rows="4" placeholder='{"apiKey":"AIzaSy...","authDomain":"kho-gift-wh.firebaseapp.com","projectId":"kho-gift-wh",...}' class="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-mono"></textarea>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="saveAndConnectFirebaseConfig()" class="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold transition">
-              🔗 Kết nối ngay trên máy này
+        <!-- 2. Trạng thái đồng bộ tự động (Gọn nhẹ như ban đầu) -->
+        <div class="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-black uppercase text-emerald-900">2. Đồng bộ Đám mây Đa thiết bị (PC · PDA · Điện thoại)</div>
+              <p class="text-xs text-slate-600 mt-0.5">Tất cả máy mở link <code>tbchung3001-a11y.github.io/gift-su_Tool/</code> đều tự động đồng bộ trực tuyến chung một kho dữ liệu.</p>
+            </div>
+            <button type="button" onclick="document.getElementById('advanced-fb-box').classList.toggle('hidden')" class="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-xs font-extrabold hover:bg-emerald-50">
+              ⚙️ Cấu hình nâng cao
             </button>
-            <button type="button" onclick="copyPdaSyncLink()" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold transition">
-              📱 Copy Link kết nối nhanh cho PDA
-            </button>
-            <button type="button" onclick="downloadPreconfiguredHtml()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm transition">
-              ⬇️ Tải file index.html đã gắn sẵn Firebase
-            </button>
+          </div>
+
+          <div id="advanced-fb-box" class="hidden pt-2 border-t border-emerald-200/80 space-y-2.5">
+            <p class="text-[11px] text-slate-600">Chỉ dùng mục này khi bạn muốn đổi sang dự án Firebase khác hoặc xuất file gắn cứng cấu hình mới:</p>
+            <textarea id="setting-fb-config" rows="3" placeholder='{"apiKey":"AIzaSy...","authDomain":"kho-gift-wh.firebaseapp.com","projectId":"kho-gift-wh",...}' class="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-mono"></textarea>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="saveAndConnectFirebaseConfig()" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-extrabold">
+                🔗 Lưu &amp; Kết nối
+              </button>
+              <button type="button" onclick="downloadPreconfiguredHtml()" class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">
+                ⬇️ Tải file index.html gắn sẵn cấu hình
+              </button>
+            </div>
           </div>
         </div>
 
@@ -793,23 +799,42 @@ service cloud.firestore {
     }
 
     // ==================== KHỞI TẠO FIREBASE & TỰ KHÔI PHỤC CẤU HÌNH ====================
+    function isValidRealFirebaseConfig(cfg) {
+      if (!cfg || typeof cfg !== 'object') return false;
+      const key = String(cfg.apiKey || '').trim();
+      // Khóa Firebase thật luôn có đúng 39 ký tự bắt đầu bằng AIzaSy và không chứa chuỗi mẫu
+      if (!/^AIzaSy[0-9A-Za-z_-]{33}$/.test(key)) return false;
+      if (/KhoGiftWh|OrderStore|PASTE|YOUR_|EXAMPLE|DUMMY|TEST/i.test(key)) return false;
+      const appId = String(cfg.appId || '').trim();
+      if (appId && !appId.startsWith('1:')) return false;
+      return true;
+    }
+
     function extractFirebaseConfigFromText(rawText) {
       if (!rawText) return null;
-      const pick = (key) => {
-        const re = new RegExp(`["']?${key}["']?\\s*:\\s*["']([^"']+)["']`);
-        const m = rawText.match(re);
-        return m ? m[1].trim() : '';
-      };
-      const apiKey = pick('apiKey');
-      if (!apiKey || !apiKey.startsWith('AIza') || apiKey.length < 25) return null;
-      return {
-        apiKey,
-        authDomain: pick('authDomain') || 'kho-gift-wh.firebaseapp.com',
-        projectId: pick('projectId') || 'kho-gift-wh',
-        storageBucket: pick('storageBucket') || 'kho-gift-wh.firebasestorage.app',
-        messagingSenderId: pick('messagingSenderId') || '',
-        appId: pick('appId') || ''
-      };
+      const regex = /apiKey["']?\s*:\s*["'](AIzaSy[0-9A-Za-z_-]{33})["']/g;
+      let match;
+      while ((match = regex.exec(rawText)) !== null) {
+        const candidateKey = match[1];
+        if (/KhoGiftWh|OrderStore|PASTE|YOUR_|EXAMPLE|DUMMY|TEST/i.test(candidateKey)) continue;
+
+        const startIdx = Math.max(0, match.index - 120);
+        const slice = rawText.slice(startIdx, startIdx + 650);
+        const pick = (k) => {
+          const m = slice.match(new RegExp(`["']?${k}["']?\\s*:\\s*["']([^"']+)["']`));
+          return m ? m[1].trim() : '';
+        };
+        const cfg = {
+          apiKey: candidateKey,
+          authDomain: pick('authDomain') || 'kho-gift-wh.firebaseapp.com',
+          projectId: pick('projectId') || 'kho-gift-wh',
+          storageBucket: pick('storageBucket') || 'kho-gift-wh.firebasestorage.app',
+          messagingSenderId: pick('messagingSenderId') || '',
+          appId: pick('appId') || ''
+        };
+        if (isValidRealFirebaseConfig(cfg)) return cfg;
+      }
+      return null;
     }
 
     function getUrlHashFirebaseConfig() {
@@ -828,12 +853,12 @@ service cloud.firestore {
       try {
         const repoOwner = 'tbchung3001-a11y';
         const repoName = 'gift-su_Tool';
-        const res = await fetch(`https://api.github.com/repos/${repoOwner}/${repoName}/commits?per_page=50`, { cache: 'no-store' });
+        const res = await fetch(`https://api.github.com/repos/${repoOwner}/${repoName}/commits?per_page=100`, { cache: 'no-store' });
         if (!res.ok) return null;
         const commits = await res.json();
         if (!Array.isArray(commits)) return null;
 
-        for (let i = 0; i < Math.min(commits.length, 25); i++) {
+        for (let i = 0; i < commits.length; i++) {
           const sha = commits[i] && commits[i].sha;
           if (!sha) continue;
           const rawUrl = `https://raw.githubusercontent.com/${repoOwner}/${repoName}/${sha}/index.html`;
@@ -902,26 +927,29 @@ service cloud.firestore {
         }
       }
 
-      // 3. Cấu hình đã lưu trên trình duyệt
+      // 3. Cấu hình đã lưu trên trình duyệt (tự xóa nếu là mã mẫu giả cũ)
       if (!cfg) {
         try {
           const savedStr = localStorage.getItem('wh_gs25_fb_config');
-          if (savedStr) cfg = extractFirebaseConfigFromText(savedStr);
+          if (savedStr) {
+            cfg = extractFirebaseConfigFromText(savedStr);
+            if (!cfg) localStorage.removeItem('wh_gs25_fb_config');
+          }
         } catch (e) {}
       }
 
       // 4. Cấu hình gắn cứng trong file
-      if (!cfg && EMBEDDED_FIREBASE_CONFIG.apiKey && EMBEDDED_FIREBASE_CONFIG.apiKey.startsWith('AIza')) {
+      if (!cfg && isValidRealFirebaseConfig(EMBEDDED_FIREBASE_CONFIG)) {
         cfg = EMBEDDED_FIREBASE_CONFIG;
       }
 
       // 5. Tự động khôi phục từ lịch sử GitHub cũ của bạn
       if (!cfg) {
-        updateCloudIndicator('local', 'Đang tìm kết nối kho-gift-wh...');
+        updateCloudIndicator('local', 'Đang kết nối kho-gift-wh...');
         cfg = await recoverConfigFromPublicGitHub();
       }
 
-      if (!cfg || !cfg.apiKey || !cfg.apiKey.startsWith('AIza')) {
+      if (!cfg || !isValidRealFirebaseConfig(cfg)) {
         updateCloudIndicator('local', 'Chế độ cục bộ · Sẵn sàng');
         loadLocalFallbackState();
         return;
