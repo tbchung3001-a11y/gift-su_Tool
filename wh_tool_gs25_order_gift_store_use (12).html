@@ -1,0 +1,2866 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WH TOOL · GS25 Chốt Ca &amp; Tồn Hàng Gift / Store Use</title>
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- SheetJS (xlsx) đọc & xuất Excel -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <!-- Font Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out;
+    }
+    .drop-active {
+      border-color: #10b981 !important;
+      background-color: #ecfdf5 !important;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col md:flex-row bg-slate-100 text-slate-900 overflow-x-hidden">
+
+  <!-- ==================== SIDEBAR DESKTOP ==================== -->
+  <aside class="hidden md:flex md:flex-col w-64 bg-slate-950 text-white shrink-0 min-h-screen sticky top-0 h-screen border-r border-slate-800">
+    <!-- Logo & Phiên bản -->
+    <div class="p-4 border-b border-slate-800 flex items-center gap-3">
+      <div class="w-10 h-10 rounded-2xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-sm shadow-lg shrink-0">
+        WH
+      </div>
+      <div class="min-w-0">
+        <div class="font-black text-sm tracking-tight truncate">WH TOOL · GS25</div>
+        <div class="text-[11px] font-bold text-emerald-400 truncate">v7.2 · TỰ TÍNH TỪ EXCEL</div>
+      </div>
+    </div>
+
+    <!-- Menu Điều Hướng -->
+    <nav class="flex-1 p-3 space-y-1.5 overflow-y-auto">
+      <button type="button" onclick="switchMainTab('manual')" id="nav-desk-manual" class="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-extrabold bg-emerald-500 text-slate-950 transition">
+        <span class="flex items-center gap-2.5"><span>✍️</span><span>Chốt Ca Thủ Công</span></span>
+        <span id="badge-desk-manual" class="px-2 py-0.5 rounded-full text-xs font-black bg-slate-950/20 text-slate-950">0 CH</span>
+      </button>
+
+      <button type="button" onclick="switchMainTab('work')" id="nav-desk-work" class="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-bold text-slate-300 hover:bg-slate-900 transition">
+        <span class="flex items-center gap-2.5"><span>🔍</span><span>Quét &amp; Đơn lẻ</span></span>
+        <span id="badge-desk-work" class="px-2 py-0.5 rounded-full text-xs font-black bg-slate-800 text-slate-200">0</span>
+      </button>
+
+      <button type="button" onclick="switchMainTab('report')" id="nav-desk-report" class="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-bold text-slate-300 hover:bg-slate-900 transition">
+        <span class="flex items-center gap-2.5"><span>📊</span><span>Báo cáo Excel</span></span>
+        <span id="badge-desk-report" class="px-2 py-0.5 rounded-full text-xs font-black bg-slate-800 text-slate-200">0%</span>
+      </button>
+
+      <button type="button" onclick="switchMainTab('import')" id="nav-desk-import" class="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-bold text-slate-300 hover:bg-slate-900 transition">
+        <span class="flex items-center gap-2.5"><span>📥</span><span>Nạp Excel</span></span>
+        <span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-400">Tự tính</span>
+      </button>
+
+      <div class="pt-3 pb-1 px-3 text-[10px] font-black uppercase tracking-wider text-slate-500">
+        Khu vực Quản lý
+      </div>
+
+      <button type="button" onclick="switchMainTab('backup')" id="nav-desk-backup" class="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-bold text-slate-300 hover:bg-slate-900 transition">
+        <span class="flex items-center gap-2.5"><span>☁️</span><span>Sao lưu</span></span>
+        <span class="mgr-lock-icon text-xs">🔒</span>
+      </button>
+
+      <button type="button" onclick="switchMainTab('settings')" id="nav-desk-settings" class="w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-bold text-slate-300 hover:bg-slate-900 transition">
+        <span class="flex items-center gap-2.5"><span>⚙️</span><span>Cài đặt</span></span>
+        <span class="mgr-lock-icon text-xs">🔒</span>
+      </button>
+    </nav>
+
+    <!-- Thông tin ca ở chân sidebar -->
+    <div class="p-3.5 border-t border-slate-800 bg-slate-900/60 text-xs space-y-1.5">
+      <div class="flex items-center justify-between">
+        <span class="text-slate-400">Ngày kế hoạch:</span>
+        <span id="sidebar-shift-date" class="font-extrabold text-white tabular-nums">--/--/----</span>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-slate-400 shrink-0">Nguồn Excel:</span>
+        <span id="sidebar-source-file" class="font-bold text-emerald-400 truncate text-right">Chưa nạp file</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== KHUNG NỘI DUNG CHÍNH ==================== -->
+  <div class="flex-1 flex flex-col min-w-0 min-h-screen">
+
+    <!-- HEADER MOBILE / PDA -->
+    <div class="md:hidden bg-slate-950 text-white sticky top-0 z-30 shadow-md">
+      <div class="px-3 py-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-xs shrink-0">WH</div>
+          <div class="min-w-0">
+            <div class="font-black text-xs leading-tight truncate">WH TOOL · GS25</div>
+            <div class="text-[10px] font-bold text-emerald-400 truncate">Chốt Ca · 3 Ca Tự Động</div>
+          </div>
+        </div>
+        <span id="mobile-conn-pill" class="px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-800 text-emerald-400 border border-slate-700 shrink-0">
+          ● Sẵn sàng
+        </span>
+      </div>
+      <!-- Thanh tab Mobile -->
+      <div class="px-2 pb-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button type="button" onclick="switchMainTab('manual')" id="nav-mob-manual" class="flex-1 min-w-[115px] py-2 px-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shrink-0">
+          <span>✍️ Chốt Ca</span>
+          <span id="badge-mob-manual" class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-950/20">0 CH</span>
+        </button>
+        <button type="button" onclick="switchMainTab('work')" id="nav-mob-work" class="flex-1 min-w-[100px] py-2 px-2.5 rounded-xl bg-slate-900 text-slate-300 font-bold text-xs flex items-center justify-center gap-1.5 shrink-0">
+          <span>🔍 Đơn lẻ</span>
+          <span id="badge-mob-work" class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-800">0</span>
+        </button>
+        <button type="button" onclick="switchMainTab('report')" id="nav-mob-report" class="flex-1 min-w-[100px] py-2 px-2.5 rounded-xl bg-slate-900 text-slate-300 font-bold text-xs flex items-center justify-center gap-1.5 shrink-0">
+          <span>📊 Báo cáo</span>
+          <span id="badge-mob-report" class="px-1.5 py-0.5 rounded-full text-[10px] bg-slate-800">0%</span>
+        </button>
+        <button type="button" onclick="switchMainTab('import')" id="nav-mob-import" class="py-2 px-2.5 rounded-xl bg-slate-900 text-slate-300 font-bold text-xs shrink-0">
+          📥 Excel
+        </button>
+        <button type="button" onclick="switchMainTab('backup')" id="nav-mob-backup" class="py-2 px-2.5 rounded-xl bg-slate-900 text-slate-300 font-bold text-xs shrink-0">
+          ☁️ Lưu
+        </button>
+        <button type="button" onclick="switchMainTab('settings')" id="nav-mob-settings" class="py-2 px-2.5 rounded-xl bg-slate-900 text-slate-300 font-bold text-xs shrink-0">
+          ⚙️
+        </button>
+      </div>
+    </div>
+
+    <!-- TOP BAR TRẠNG THÁI, ĐỒNG HỒ & 3 CA LÀM VIỆC -->
+    <header class="bg-white border-b border-slate-200 px-3.5 sm:px-6 py-3 sticky top-[92px] md:top-0 z-20 shadow-2xs">
+      <div class="max-w-6xl mx-auto space-y-2.5">
+        <!-- Dòng 1: Tiêu đề + Nút chức năng -->
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-black text-slate-900 tracking-tight truncate">
+              WH TOOL · GS25 GIFT / STORE USE
+            </h1>
+            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+              <span id="cloud-status-pill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span id="cloud-status-text">Chế độ cục bộ · Sẵn sàng</span>
+              </span>
+              <span id="top-progress-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-700">
+                Còn 0/0 CH · 0 thùng/kiện
+              </span>
+            </div>
+          </div>
+
+          <!-- Cụm nút hành động trên cùng -->
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+            <button type="button" onclick="openGoogleSheetModal()" class="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold transition">
+              📊 Google Sheet
+            </button>
+            <button type="button" id="btn-manager-toggle" onclick="handleManagerToggleClick()" class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-extrabold transition">
+              🔒 Mở khóa Quản lý
+            </button>
+            <button type="button" onclick="lockDeviceScreen()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold transition">
+              Khóa máy
+            </button>
+            <button type="button" onclick="openStaffModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-200 text-left transition">
+              <div class="text-[9px] font-black uppercase text-slate-400 leading-none">Nhân viên</div>
+              <div id="header-staff-name" class="text-xs font-black text-slate-900 leading-tight mt-0.5">Chung</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- Dòng 2: Đồng hồ thời gian thực & Chọn Ca (Ca 1: 6h-14h | Ca 2: 14h-22h | Ca 3: 22h-6h) -->
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-900 text-white text-xs font-black tabular-nums">
+              <span>🕒</span>
+              <span id="banner-live-clock">--:--:-- · --/--/----</span>
+            </span>
+            <span id="banner-active-shift-pill" class="px-3 py-1 rounded-xl bg-amber-100 text-amber-900 text-xs font-black">
+              ☀️ Ca 1 (06:00 – 14:00)
+            </span>
+          </div>
+
+          <!-- Bộ chọn chế độ Ca -->
+          <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-[11px] font-extrabold overflow-x-auto no-scrollbar">
+            <button type="button" onclick="setShiftOverride('AUTO')" data-shift-btn="AUTO" class="shift-mode-btn px-2.5 py-1 rounded-lg bg-slate-900 text-white transition whitespace-nowrap">Tự động</button>
+            <button type="button" onclick="setShiftOverride('Ca 1')" data-shift-btn="Ca 1" class="shift-mode-btn px-2.5 py-1 rounded-lg text-slate-600 hover:bg-white transition whitespace-nowrap">Ca 1 (6h-14h)</button>
+            <button type="button" onclick="setShiftOverride('Ca 2')" data-shift-btn="Ca 2" class="shift-mode-btn px-2.5 py-1 rounded-lg text-slate-600 hover:bg-white transition whitespace-nowrap">Ca 2 (14h-22h)</button>
+            <button type="button" onclick="setShiftOverride('Ca 3')" data-shift-btn="Ca 3" class="shift-mode-btn px-2.5 py-1 rounded-lg text-slate-600 hover:bg-white transition whitespace-nowrap">Ca 3 (22h-6h)</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== TAB 0: CHỐT CA THỦ CÔNG (MẶC ĐỊNH) ==================== -->
+    <section id="tab-manual" class="p-3.5 sm:p-6 max-w-6xl w-full mx-auto space-y-4 animate-fade-in">
+      <!-- 4 Thẻ KPI Tổng quan & Tồn còn lại nổi bật -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white rounded-3xl border border-slate-200 p-4 shadow-2xs">
+          <div class="text-[11px] font-black uppercase text-slate-400">Tổng Kế Hoạch Ngày</div>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="man-kpi-plan-stores" class="text-2xl sm:text-3xl font-black text-slate-900 tabular-nums">0</span>
+            <span class="text-xs font-bold text-slate-500">cửa hàng</span>
+          </div>
+          <div id="man-kpi-plan-sub" class="text-[11px] font-bold text-slate-600 mt-1">0 Trip · 0 thùng/kiện</div>
+        </div>
+
+        <div class="bg-white rounded-3xl border border-emerald-200 p-4 shadow-2xs">
+          <div class="text-[11px] font-black uppercase text-emerald-600">Đã Làm (Cộng dồn Ca)</div>
+          <div class="mt-1.5 flex items-baseline gap-2">
+            <span id="man-kpi-done-stores" class="text-2xl sm:text-3xl font-black text-emerald-600 tabular-nums">0</span>
+            <span id="man-kpi-done-pct" class="text-xs font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-lg">0%</span>
+          </div>
+          <div id="man-kpi-done-sub" class="text-[11px] font-bold text-emerald-700 mt-1">0 Trip · 0 thùng/kiện</div>
+          <div class="w-full bg-slate-100 rounded-full h-1.5 mt-2 overflow-hidden">
+            <div id="man-kpi-bar" class="bg-emerald-500 h-1.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="bg-amber-50 rounded-3xl border-2 border-amber-300 p-4 shadow-2xs">
+          <div class="text-[11px] font-black uppercase text-amber-800">⏳ Cửa Hàng Còn Lại</div>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="man-kpi-rem-stores" class="text-2xl sm:text-3xl font-black text-amber-700 tabular-nums">0</span>
+            <span class="text-xs font-extrabold text-amber-800">cửa hàng</span>
+          </div>
+          <div id="man-kpi-rem-trips" class="text-[11px] font-extrabold text-amber-900 mt-1">Còn 0 Trip chưa xong</div>
+        </div>
+
+        <div class="bg-rose-50 rounded-3xl border-2 border-rose-300 p-4 shadow-2xs">
+          <div class="text-[11px] font-black uppercase text-rose-700">📦 Lượng Hàng Còn Lại</div>
+          <div class="mt-1.5 flex items-baseline gap-1.5">
+            <span id="man-kpi-rem-qty" class="text-2xl sm:text-3xl font-black text-rose-600 tabular-nums">0</span>
+            <span id="man-kpi-unit-label" class="text-xs font-extrabold text-rose-800">thùng/kiện</span>
+          </div>
+          <div id="man-kpi-rem-qty-pct" class="text-[11px] font-extrabold text-rose-800 mt-1">Còn 0% tổng sản lượng</div>
+        </div>
+      </div>
+
+      <!-- Khối 2 cột: Bước 1 (Đầu ngày) & Bước 2 (Nhập chốt cuối ca) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- BƯỚC 1: NẠP EXCEL HOẶC NHẬP TỔNG KẾ HOẠCH NGÀY -->
+        <div id="man-step1-dropzone" class="lg:col-span-5 bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3.5 transition">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">Bước 1 · Đầu ngày</span>
+              <h2 class="text-sm sm:text-base font-black text-slate-900 mt-1">Nạp File Excel (Tự Tính Số Lượng)</h2>
+            </div>
+            <button type="button" onclick="syncManualPlanFromExcel()" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-extrabold transition" title="Tính lại tổng từ file Excel đã nạp">
+              ⚡ Tính lại từ Excel
+            </button>
+          </div>
+
+          <!-- Nút nạp file Excel trực tiếp ngay tại Bước 1 -->
+          <div onclick="document.getElementById('excel-file-input').click()" class="p-3.5 rounded-2xl border-2 border-dashed border-emerald-400 bg-emerald-50/60 hover:bg-emerald-100/70 cursor-pointer transition flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center text-base shrink-0">📥</div>
+              <div class="min-w-0">
+                <div class="text-xs font-black text-emerald-950 truncate">Bấm chọn hoặc kéo thả file Excel vào đây</div>
+                <div id="man-excel-source-badge" class="text-[11px] font-bold text-emerald-700 truncate">Chưa nạp file Excel (Tự cộng SL, Trip, CH)</div>
+              </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-xl bg-emerald-600 text-white text-[11px] font-black shrink-0">Chọn file</span>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <label class="block font-extrabold text-slate-600 mb-1">Ngày kế hoạch</label>
+              <input type="date" id="man-plan-date" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-black text-slate-900 outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label class="block font-extrabold text-slate-600 mb-1">Đơn vị tính SL</label>
+              <input type="text" id="man-plan-unit" placeholder="thùng / kiện / cái" value="thùng/kiện" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5 text-xs">
+            <div>
+              <label class="block font-extrabold text-slate-700 mb-1">Tổng số Trip</label>
+              <input type="number" min="0" step="0.5" id="man-plan-trips" placeholder="Tự tính" class="w-full px-2.5 py-2.5 rounded-xl bg-slate-50 border-2 border-slate-200 focus:border-emerald-500 text-base font-black text-slate-900 text-center outline-none" />
+            </div>
+            <div>
+              <label class="block font-extrabold text-slate-700 mb-1">Tổng Cửa hàng</label>
+              <input type="number" min="0" id="man-plan-stores" placeholder="Tự tính" class="w-full px-2.5 py-2.5 rounded-xl bg-slate-50 border-2 border-slate-200 focus:border-emerald-500 text-base font-black text-slate-900 text-center outline-none" />
+            </div>
+            <div>
+              <label class="block font-extrabold text-blue-800 mb-1">Tổng SL (Excel)</label>
+              <input type="number" min="0" id="man-plan-qty" placeholder="Tự tính" class="w-full px-2.5 py-2.5 rounded-xl bg-blue-50/70 border-2 border-blue-200 focus:border-blue-500 text-base font-black text-blue-900 text-center outline-none" />
+            </div>
+          </div>
+
+          <div id="man-plan-avg-hint" class="px-3 py-1.5 rounded-xl bg-blue-50/70 border border-blue-200 text-[11px] font-bold text-blue-900">
+            📊 Định mức từ Excel: ~0 thùng/kiện/CH · ~0 thùng/kiện/Trip
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <button type="button" onclick="saveManualPlan()" class="flex-1 py-2.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black transition">
+              💾 Lưu Kế Hoạch Ngày
+            </button>
+            <button type="button" id="btn-reset-manual-day" onclick="resetManualDayData()" class="py-2.5 px-3.5 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold transition">
+              🔄 Tạo ngày mới
+            </button>
+          </div>
+        </div>
+
+        <!-- BƯỚC 2: NHẬP SỐ LIỆU CHỐT CUỐI CA -->
+        <div class="lg:col-span-7 bg-white rounded-3xl border-2 border-emerald-200 p-4 sm:p-5 shadow-2xs space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">Bước 2 · Nhập cuối ca</span>
+              <h2 class="text-sm sm:text-base font-black text-slate-900 mt-1">Chọn Trip Hoặc Nhập Số CH (Web Tự Tính SL Từ Excel)</h2>
+            </div>
+            <div class="text-right">
+              <div id="man-live-stamp" class="text-xs font-black text-emerald-700 tabular-nums">--:--:-- · --/--/----</div>
+              <div class="text-[10px] font-bold text-slate-400">Tự động lưu ngày &amp; giờ</div>
+            </div>
+          </div>
+
+          <!-- Chọn nhanh các Trip đã đọc từ Excel -->
+          <div id="man-step2-trip-box" class="hidden p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11px] font-black text-slate-700">🚚 Bấm chọn các Trip vừa làm xong trong ca (Tự cộng đúng SL từ Excel):</span>
+              <button type="button" onclick="clearStep2TripSelection()" class="text-[11px] font-extrabold text-slate-500 hover:text-slate-800 underline">Bỏ chọn</button>
+            </div>
+            <div id="man-step2-trip-chips" class="flex flex-wrap gap-1.5"></div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <label class="block font-extrabold text-slate-700 mb-1">Ca làm việc</label>
+              <select id="man-entry-shift" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-black text-slate-900 outline-none focus:border-emerald-500">
+                <option value="Ca 1">☀️ Ca 1 (06:00 – 14:00)</option>
+                <option value="Ca 2">🌤️ Ca 2 (14:00 – 22:00)</option>
+                <option value="Ca 3">🌙 Ca 3 (22:00 – 06:00)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-extrabold text-slate-700 mb-1">Nhân viên / Nhóm làm</label>
+              <input type="text" id="man-entry-staff" placeholder="VD: Chung, Hùng..." class="w-full px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5 text-xs">
+            <div>
+              <label class="block font-extrabold text-emerald-800 mb-1">1. Số Trip đã làm</label>
+              <input type="number" min="0" step="0.5" id="man-entry-trips" oninput="onManualCountInputChanged()" placeholder="VD: 3" class="w-full px-2.5 py-2.5 rounded-xl bg-emerald-50/50 border-2 border-emerald-300 focus:border-emerald-500 text-base font-black text-slate-900 text-center outline-none" />
+            </div>
+            <div>
+              <label class="block font-extrabold text-emerald-800 mb-1">2. Số Cửa hàng xong</label>
+              <input type="number" min="0" id="man-entry-stores" oninput="onManualCountInputChanged()" placeholder="VD: 45" class="w-full px-2.5 py-2.5 rounded-xl bg-emerald-50/50 border-2 border-emerald-300 focus:border-emerald-500 text-base font-black text-slate-900 text-center outline-none" />
+            </div>
+            <div>
+              <div class="flex items-center justify-between gap-1 mb-1">
+                <label class="font-extrabold text-blue-800 truncate">✨ SL xong (Từ Excel)</label>
+                <button type="button" id="btn-recalc-man-qty" onclick="recalcManualQtyFromCounts()" class="hidden text-[10px] font-black text-blue-600 underline shrink-0">Tính lại</button>
+              </div>
+              <input type="number" min="0" step="0.5" id="man-entry-qty" oninput="onManualQtyCustomInput()" placeholder="Tự tính" class="w-full px-2.5 py-2.5 rounded-xl bg-blue-50/60 border-2 border-blue-200 focus:border-blue-500 text-base font-black text-blue-900 text-center outline-none" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+            <div>
+              <label class="block font-extrabold text-slate-600 mb-1">Tên các Trip đã xong</label>
+              <input type="text" id="man-entry-trip-names" oninput="onManualTripNamesInput()" placeholder="VD: Trip 23, Trip 24" class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500" />
+            </div>
+            <div>
+              <label class="block font-extrabold text-slate-600 mb-1">Ghi chú rớt / bàn giao ca sau</label>
+              <input type="text" id="man-entry-note" placeholder="VD: Thiếu 2 ly Gift, bàn giao Trip 31..." class="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 font-bold text-slate-900 outline-none focus:border-emerald-500" />
+            </div>
+          </div>
+
+          <!-- Dự tính tồn còn lại ngay khi đang gõ -->
+          <div class="px-3.5 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-extrabold text-amber-900 flex flex-wrap items-center justify-between gap-2">
+            <span id="man-live-calc-mode">📌 Tự tính từ Excel → Còn lại:</span>
+            <span id="man-live-preview-text" class="tabular-nums">0 CH · 0 thùng/kiện · 0 Trip</span>
+          </div>
+
+          <button type="button" onclick="submitManualShiftEntry()" class="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs sm:text-sm font-black shadow-sm transition">
+            ✅ Lưu Chốt Ca &amp; Tự Tính Tồn Còn Lại
+          </button>
+        </div>
+      </div>
+
+      <!-- Khối khai báo nhanh từng Trip lẻ -->
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-black text-slate-900">🚚 Danh sách từng Trip trong ngày (Tùy chọn bấm 1 chạm)</h3>
+            <p class="text-[11px] text-slate-500">Thêm từng Trip (Tên Trip, số CH, lượng hàng) → Làm xong Trip nào chỉ cần bấm <b>✅ Xong Trip</b> là tự cộng vào ca hiện tại và trừ tồn ngay.</p>
+          </div>
+          <button type="button" onclick="applyTripListToPlan()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-extrabold transition">
+            🧮 Lấy tổng Trip làm Kế hoạch ngày
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-12 gap-2 text-xs">
+          <input type="text" id="man-trip-name" placeholder="Tên Trip (VD: Trip 23)" class="sm:col-span-4 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-bold outline-none focus:border-emerald-500" />
+          <input type="number" min="0" id="man-trip-stores" placeholder="Số CH (VD: 15)" class="sm:col-span-3 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-bold outline-none focus:border-emerald-500" />
+          <input type="number" min="0" id="man-trip-qty" placeholder="Lượng hàng (VD: 45)" class="sm:col-span-3 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-bold outline-none focus:border-emerald-500" />
+          <button type="button" onclick="addManualTripRow()" class="col-span-2 sm:col-span-2 py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-black transition">
+            + Thêm Trip
+          </button>
+        </div>
+
+        <div id="man-trips-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+      </div>
+
+      <!-- Tổng hợp theo 3 Ca -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div class="bg-white rounded-3xl border-2 border-amber-200 p-4">
+          <div class="flex items-center justify-between">
+            <span class="px-2.5 py-1 rounded-xl bg-amber-100 text-amber-900 text-xs font-black">☀️ CA 1</span>
+            <span class="text-xs font-extrabold text-slate-500">06:00 – 14:00</span>
+          </div>
+          <div id="man-c1-summary" class="mt-2.5 text-sm font-black text-slate-900 tabular-nums">0 CH · 0 thùng/kiện · 0 Trip</div>
+        </div>
+        <div class="bg-white rounded-3xl border-2 border-blue-200 p-4">
+          <div class="flex items-center justify-between">
+            <span class="px-2.5 py-1 rounded-xl bg-blue-100 text-blue-900 text-xs font-black">🌤️ CA 2</span>
+            <span class="text-xs font-extrabold text-slate-500">14:00 – 22:00</span>
+          </div>
+          <div id="man-c2-summary" class="mt-2.5 text-sm font-black text-slate-900 tabular-nums">0 CH · 0 thùng/kiện · 0 Trip</div>
+        </div>
+        <div class="bg-white rounded-3xl border-2 border-indigo-200 p-4">
+          <div class="flex items-center justify-between">
+            <span class="px-2.5 py-1 rounded-xl bg-indigo-100 text-indigo-900 text-xs font-black">🌙 CA 3</span>
+            <span class="text-xs font-extrabold text-slate-500">22:00 – 06:00</span>
+          </div>
+          <div id="man-c3-summary" class="mt-2.5 text-sm font-black text-slate-900 tabular-nums">0 CH · 0 thùng/kiện · 0 Trip</div>
+        </div>
+      </div>
+
+      <!-- Thanh xuất báo cáo 1 chạm -->
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <button type="button" onclick="copyManualZaloReport()" class="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-black shadow-2xs transition">
+          💬 Copy Báo Cáo Zalo
+        </button>
+        <button type="button" onclick="copyManualForGoogleSheets()" class="py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-black shadow-2xs transition">
+          📋 Copy dán Google Sheets
+        </button>
+        <button type="button" onclick="pushManualToGoogleSheets()" class="py-3 px-4 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-black shadow-2xs transition">
+          ⚡ Đẩy Google Sheets
+        </button>
+        <button type="button" onclick="exportManualExcelReport()" class="py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-black shadow-2xs transition">
+          📥 Xuất Excel (.xlsx)
+        </button>
+      </div>
+
+      <!-- Lịch sử các lần nhập chốt ca -->
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 sm:p-5 space-y-3">
+        <h3 class="text-sm font-black text-slate-900">🕒 Lịch sử Chốt Ca &amp; Tồn Còn Lại theo Ngày Giờ</h3>
+        <div class="overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-100 text-slate-600 uppercase font-black border-b border-slate-200">
+                <th class="py-2.5 px-3">Ca làm</th>
+                <th class="py-2.5 px-3">Ngày &amp; Giờ ghi nhận</th>
+                <th class="py-2.5 px-3 text-center">Trip xong</th>
+                <th class="py-2.5 px-3 text-center">Cửa hàng xong</th>
+                <th class="py-2.5 px-3 text-center">Lượng hàng xong</th>
+                <th class="py-2.5 px-3">Chi tiết Trip / Ghi chú</th>
+                <th class="py-2.5 px-3">Nhân viên</th>
+                <th class="py-2.5 px-3 text-center">Xóa</th>
+              </tr>
+            </thead>
+            <tbody id="man-entries-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 1: QUÉT & LÀM HÀNG ĐƠN LẺ (EXCEL) ==================== -->
+    <section id="tab-work" class="hidden p-3.5 sm:p-6 max-w-6xl w-full mx-auto space-y-4 animate-fade-in">
+      <!-- Thanh tìm kiếm / quét mã PDA -->
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 space-y-3 shadow-2xs">
+        <div class="flex flex-col sm:flex-row gap-2.5">
+          <div class="relative flex-1">
+            <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+            <input type="text" id="work-search-input" autocomplete="off" oninput="renderWorkCards()" onkeydown="handleWorkSearchEnter(event)" placeholder="Quét mã cửa hàng PDA (VD: VN0251) hoặc tìm tên CH, Trip, DO..." class="w-full pl-10 pr-10 py-3 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-emerald-500 text-sm font-bold text-slate-900 outline-none" />
+            <button type="button" onclick="clearWorkSearch()" class="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-black">✕</button>
+          </div>
+          <button type="button" onclick="switchMainTab('import')" class="px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-black shrink-0 transition">
+            📥 Nạp file Excel mới
+          </button>
+        </div>
+
+        <!-- Lọc trạng thái & Ca -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" onclick="setWorkStatusFilter('all')" data-wfilter="all" class="work-filter-btn px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold">Tất cả</button>
+          <button type="button" onclick="setWorkStatusFilter('pending')" data-wfilter="pending" class="work-filter-btn px-3 py-1.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold">⏳ Chưa xong</button>
+          <button type="button" onclick="setWorkStatusFilter('done')" data-wfilter="done" class="work-filter-btn px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-extrabold">✅ Đã xong</button>
+          <button type="button" onclick="setWorkStatusFilter('dropped')" data-wfilter="dropped" class="work-filter-btn px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-extrabold">⚠️ Rớt / Thiếu</button>
+          <button type="button" onclick="setWorkStatusFilter('d0')" data-wfilter="d0" class="work-filter-btn px-3 py-1.5 rounded-xl bg-orange-50 text-orange-700 border border-orange-200 text-xs font-extrabold">🔥 Gấp D+0</button>
+        </div>
+
+        <!-- Lọc theo loại hàng -->
+        <div id="work-type-filter-bar" class="flex flex-wrap items-center gap-1.5"></div>
+      </div>
+
+      <!-- Danh sách thẻ đơn hàng -->
+      <div id="work-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- ==================== TAB 2: BÁO CÁO TIẾN ĐỘ CA (EXCEL) ==================== -->
+    <section id="tab-report" class="hidden p-3.5 sm:p-6 max-w-6xl w-full mx-auto space-y-4 animate-fade-in">
+      <!-- 4 KPI Excel -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-white rounded-3xl border border-slate-200 p-4">
+          <div class="text-[11px] font-black uppercase text-slate-400">Tổng mục Excel</div>
+          <div id="rep-total-tasks" class="text-2xl sm:text-3xl font-black text-slate-900 mt-1">0</div>
+          <div id="rep-total-qty" class="text-xs font-bold text-slate-500 mt-0.5">Tổng SL: 0</div>
+        </div>
+        <div class="bg-white rounded-3xl border border-emerald-200 p-4">
+          <div class="text-[11px] font-black uppercase text-emerald-600">Đã hoàn tất</div>
+          <div id="rep-done-tasks" class="text-2xl sm:text-3xl font-black text-emerald-600 mt-1">0</div>
+          <div id="rep-done-qty" class="text-xs font-bold text-emerald-700 mt-0.5">SL xong: 0 (0%)</div>
+        </div>
+        <div class="bg-white rounded-3xl border border-amber-200 p-4">
+          <div class="text-[11px] font-black uppercase text-amber-600">Còn tồn chưa xong</div>
+          <div id="rep-pending-tasks" class="text-2xl sm:text-3xl font-black text-amber-600 mt-1">0</div>
+          <div id="rep-pending-qty" class="text-xs font-bold text-amber-700 mt-0.5">SL tồn: 0</div>
+        </div>
+        <div class="bg-white rounded-3xl border border-rose-200 p-4">
+          <div class="text-[11px] font-black uppercase text-rose-600">Rớt / Thiếu hàng</div>
+          <div id="rep-dropped-tasks" class="text-2xl sm:text-3xl font-black text-rose-600 mt-1">0</div>
+          <div class="text-xs font-bold text-slate-500 mt-0.5">Cần bàn giao xử lý</div>
+        </div>
+      </div>
+
+      <!-- Phân bổ 3 Ca -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div class="bg-white rounded-3xl border border-amber-200 p-4">
+          <div class="text-xs font-black text-amber-800">☀️ CA 1 (06:00 – 14:00)</div>
+          <div id="rep-shift-c1" class="text-lg font-black text-slate-900 mt-1">0 mục · 0 SL</div>
+        </div>
+        <div class="bg-white rounded-3xl border border-blue-200 p-4">
+          <div class="text-xs font-black text-blue-800">🌤️ CA 2 (14:00 – 22:00)</div>
+          <div id="rep-shift-c2" class="text-lg font-black text-slate-900 mt-1">0 mục · 0 SL</div>
+        </div>
+        <div class="bg-white rounded-3xl border border-indigo-200 p-4">
+          <div class="text-xs font-black text-indigo-800">🌙 CA 3 (22:00 – 06:00)</div>
+          <div id="rep-shift-c3" class="text-lg font-black text-slate-900 mt-1">0 mục · 0 SL</div>
+        </div>
+      </div>
+
+      <!-- Cụm nút báo cáo -->
+      <div class="bg-white rounded-3xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <button type="button" onclick="copyExcelZaloReport()" class="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition">
+          💬 Copy Báo Cáo Zalo (Excel)
+        </button>
+        <button type="button" onclick="copyExcelForGoogleSheets()" class="py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black transition">
+          📋 Copy Bảng dán Google Sheets
+        </button>
+        <button type="button" onclick="pushExcelToGoogleSheets()" class="py-3 px-4 rounded-2xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black transition">
+          ⚡ Đẩy Google Sheets
+        </button>
+        <button type="button" onclick="exportExcelTasksReport()" class="py-3 px-4 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black transition">
+          📥 Xuất Excel (.xlsx)
+        </button>
+      </div>
+
+      <!-- Năng suất nhân viên & Bảng chi tiết -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-4 space-y-3">
+          <h3 class="text-sm font-black text-slate-900">👷 Sản lượng theo Nhân viên</h3>
+          <div id="rep-staff-list" class="space-y-2 text-xs"></div>
+        </div>
+        <div class="lg:col-span-8 bg-white rounded-3xl border border-slate-200 p-4 space-y-3">
+          <h3 class="text-sm font-black text-slate-900">📋 Danh sách chi tiết tiến độ</h3>
+          <div class="overflow-x-auto rounded-2xl border border-slate-200 max-h-[420px]">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="sticky top-0 bg-slate-100 text-slate-600 font-black uppercase">
+                <tr>
+                  <th class="py-2.5 px-3">Store ID</th>
+                  <th class="py-2.5 px-3">Loại</th>
+                  <th class="py-2.5 px-3">Trip</th>
+                  <th class="py-2.5 px-3 text-center">SL</th>
+                  <th class="py-2.5 px-3">Trạng thái</th>
+                  <th class="py-2.5 px-3">Ca / Giờ</th>
+                  <th class="py-2.5 px-3">NV</th>
+                </tr>
+              </thead>
+              <tbody id="rep-tasks-tbody" class="divide-y divide-slate-100 bg-white"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: NẠP EXCEL (QUẢN LÝ) ==================== -->
+    <section id="tab-import" class="hidden p-3.5 sm:p-6 max-w-5xl w-full mx-auto space-y-4 animate-fade-in">
+      <div class="bg-white rounded-3xl border border-slate-200 p-5 space-y-4 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">🔓 Quyền Quản lý</span>
+            <h2 class="text-base sm:text-lg font-black text-slate-900 mt-1">Nạp file Excel Kế hoạch GS25 (Mọi định dạng WMS)</h2>
+            <p class="text-xs text-slate-500">Tự tách riêng Gift, Túi rác, Uniform... cho phép tích chọn loại đơn muốn nạp và tự cộng sang màn hình Chốt Ca.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="date" id="import-shift-date" class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-300 text-xs font-black" />
+            <button type="button" onclick="loadSampleExcelTasks()" class="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-black transition">
+              ✨ Nạp dữ liệu mẫu
+            </button>
+          </div>
+        </div>
+
+        <!-- Vùng kéo thả file Excel -->
+        <div id="excel-dropzone" onclick="document.getElementById('excel-file-input').click()" class="border-2 border-dashed border-slate-300 hover:border-emerald-500 hover:bg-emerald-50/40 rounded-3xl p-8 text-center cursor-pointer transition">
+          <input type="file" id="excel-file-input" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleExcelFileChange(event)" />
+          <div class="text-4xl mb-2">📂</div>
+          <div class="text-sm font-black text-slate-800">Bấm chọn hoặc kéo thả file Excel (.xlsx, .xls, .csv) vào đây</div>
+          <div class="text-xs text-slate-500 mt-1">Tự nhận diện cột Store ID, Tên CH, Loại hàng (Gift/Túi rác/Normal), DO, Trip, Số lượng</div>
+        </div>
+
+        <!-- Khu vực chọn loại đơn sau khi đọc file Excel -->
+        <div id="import-preview-box" class="hidden rounded-3xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-black text-slate-900" id="import-preview-title">Đã đọc file Excel</div>
+              <div class="text-[11px] text-slate-500">Tích chọn các loại đơn muốn đưa vào ca làm việc:</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" onclick="selectQuickImportTypes('gift_bag')" class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 text-xs font-extrabold hover:bg-emerald-200 transition">🎯 Chỉ Gift &amp; Túi (Bỏ Normal)</button>
+              <button type="button" onclick="selectQuickImportTypes('all')" class="px-3 py-1.5 rounded-xl bg-slate-200 text-slate-800 text-xs font-extrabold hover:bg-slate-300 transition">Chọn tất cả</button>
+            </div>
+          </div>
+
+          <div id="import-types-checkboxes" class="flex flex-wrap gap-2"></div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200">
+            <span id="import-selected-summary" class="text-xs font-extrabold text-emerald-700">Đã chọn: 0 mục</span>
+            <button type="button" onclick="confirmImportSelectedTasks()" class="px-5 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition">
+              ✅ Xác nhận Nạp vào Ca &amp; Đồng bộ Kế hoạch Ngày
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: SAO LƯU & NHẬT KÝ (QUẢN LÝ) ==================== -->
+    <section id="tab-backup" class="hidden p-3.5 sm:p-6 max-w-5xl w-full mx-auto space-y-4 animate-fade-in">
+      <div class="bg-white rounded-3xl border border-slate-200 p-5 space-y-4 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">🔓 Quyền Quản lý</span>
+            <h2 class="text-base sm:text-lg font-black text-slate-900 mt-1">Sao lưu Dữ liệu &amp; Nhật ký Thao tác</h2>
+            <p class="text-xs text-slate-500">Bảo vệ dữ liệu chống xóa nhầm, khôi phục lại các ngày/ca trước tức thì.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="manualBackupNow()" class="px-4 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition">
+              ☁️ Sao lưu ngay
+            </button>
+            <button type="button" onclick="exportBackupJson()" class="px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold transition">
+              📤 Xuất JSON
+            </button>
+            <button type="button" onclick="document.getElementById('import-json-input').click()" class="px-3.5 py-2 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold transition">
+              📥 Nạp JSON
+            </button>
+            <input type="file" id="import-json-input" accept=".json" class="hidden" onchange="importBackupJson(event)" />
+            <button type="button" id="btn-del-all-backups" onclick="deleteAllBackups()" class="px-3.5 py-2 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold transition">
+              🗑️ Xóa tất cả
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="text-xs font-black uppercase text-slate-500 mb-2">Các bản sao lưu gần đây</h3>
+          <div id="backups-list-container" class="space-y-2"></div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100">
+          <h3 class="text-xs font-black uppercase text-slate-500 mb-2">Nhật ký thao tác gần nhất</h3>
+          <div id="logs-list-container" class="space-y-1.5 max-h-72 overflow-y-auto"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: CÀI ĐẶT HỆ THỐNG (QUẢN LÝ) ==================== -->
+    <section id="tab-settings" class="hidden p-3.5 sm:p-6 max-w-4xl w-full mx-auto space-y-4 animate-fade-in">
+      <div class="bg-white rounded-3xl border border-slate-200 p-5 space-y-5 shadow-2xs">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase">🔓 Quyền Quản lý</span>
+          <h2 class="text-base sm:text-lg font-black text-slate-900 mt-1">Cài đặt Mã PIN, Google Sheets &amp; Đồng bộ Đám mây</h2>
+        </div>
+
+        <!-- 1. Đổi PIN -->
+        <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+          <div class="text-xs font-black uppercase text-slate-700">1. Mã PIN Quản lý (Mặc định: 1234)</div>
+          <div class="flex flex-wrap gap-2">
+            <input type="password" id="set-pin-input" placeholder="Nhập mã PIN mới..." class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold outline-none focus:border-emerald-500" />
+            <button type="button" onclick="saveNewManagerPin()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-black">Lưu PIN</button>
+          </div>
+        </div>
+
+        <!-- 2. Google Sheets -->
+        <div class="p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 space-y-2.5">
+          <div class="text-xs font-black uppercase text-emerald-900">2. Kết nối Google Sheets Web App (Tùy chọn)</div>
+          <p class="text-[11px] text-slate-600">Dán link Web App từ Google Apps Script để bấm nút <b>⚡ Đẩy Google Sheets</b> tự động ghi dữ liệu chốt ca lên bảng tính online.</p>
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input type="url" id="set-gsheet-url" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 px-3.5 py-2.5 rounded-xl bg-white border border-emerald-300 text-xs font-bold outline-none" />
+            <button type="button" onclick="saveGsheetUrlFromSettings()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black">Lưu Link</button>
+          </div>
+          <button type="button" onclick="openGoogleSheetModal()" class="text-xs font-extrabold text-emerald-800 underline">Xem &amp; copy mã Google Apps Script mẫu</button>
+        </div>
+
+        <!-- 3. Đồng bộ Firebase nâng cao -->
+        <details class="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+          <summary class="text-xs font-black uppercase text-slate-700 cursor-pointer select-none">
+            3. Cấu hình Đồng bộ Đa thiết bị Firebase (Nâng cao)
+          </summary>
+          <div class="mt-3 space-y-2.5">
+            <p class="text-[11px] text-slate-600">Dán đối tượng <code>firebaseConfig</code> nếu bạn muốn đồng bộ dữ liệu theo thời gian thực giữa nhiều máy PC, điện thoại và PDA.</p>
+            <textarea id="set-firebase-config" rows="4" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}' class="w-full p-3 rounded-xl bg-white border border-slate-300 font-mono text-[11px] outline-none"></textarea>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" onclick="saveCustomFirebaseConfig()" class="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-black">🔗 Kết nối Firebase</button>
+              <button type="button" onclick="copyPdaSyncLink()" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-black">📱 Copy Link cho PDA</button>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== MODAL CHI TIẾT ĐƠN LẺ (KHÔNG CAMERA) ==================== -->
+  <div id="modal-task-detail" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs items-center justify-center p-3">
+    <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="px-5 py-4 bg-slate-950 text-white flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div id="mt-title" class="font-black text-sm truncate">VN0000 · Gift</div>
+          <div id="mt-sub" class="text-[11px] text-emerald-400 font-bold truncate">Trip 1 · SL: 0</div>
+        </div>
+        <button type="button" onclick="closeTaskDetailModal()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-black">✕</button>
+      </div>
+      <div class="p-5 space-y-4 max-h-[75vh] overflow-y-auto">
+        <div class="px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs font-extrabold text-emerald-900">
+          <span>🕒 Thời gian cập nhật:</span>
+          <span id="mt-live-time" class="tabular-nums">--:--:-- · --/--/----</span>
+        </div>
+
+        <!-- Danh sách DO -->
+        <div>
+          <div class="text-xs font-black text-slate-600 uppercase mb-2">Danh sách DO / Chi tiết</div>
+          <div id="mt-do-list" class="space-y-1.5"></div>
+        </div>
+
+        <!-- Ghi chú -->
+        <div>
+          <label class="block text-xs font-black text-slate-600 uppercase mb-1">Ghi chú / Lý do rớt hàng</label>
+          <input type="text" id="mt-note-input" placeholder="VD: Thiếu 1 thùng, chuyển ca sau..." class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-300 text-xs font-bold outline-none focus:border-emerald-500" />
+        </div>
+
+        <!-- Nút thao tác -->
+        <div class="grid grid-cols-2 gap-2.5 pt-2">
+          <button type="button" onclick="saveTaskFromModal('done')" class="py-3 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black transition">
+            ✅ Lưu Hoàn Tất
+          </button>
+          <button type="button" onclick="saveTaskFromModal('dropped')" class="py-3 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-black transition">
+            ⚠️ Đánh dấu Rớt/Thiếu
+          </button>
+          <button type="button" onclick="saveTaskFromModal('pending')" class="col-span-2 py-2.5 px-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold transition">
+            ↩️ Đưa về Chưa xong
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL NHẬP MÃ PIN QUẢN LÝ ==================== -->
+  <div id="modal-pin" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xs w-full p-6 text-center space-y-4 shadow-2xl">
+      <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto text-xl">🔒</div>
+      <div>
+        <h3 class="text-base font-black text-slate-900">Mở khóa Quyền Quản lý</h3>
+        <p class="text-xs text-slate-500 mt-0.5">Nhập mã PIN quản lý (mặc định: <b>1234</b>)</p>
+      </div>
+      <input type="password" id="pin-verify-input" onkeydown="if(event.key==='Enter') verifyManagerPin()" placeholder="Nhập mã PIN..." class="w-full px-4 py-3 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-emerald-500 text-center text-lg font-black tracking-widest outline-none" />
+      <div class="flex gap-2">
+        <button type="button" onclick="closePinModal()" class="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-700 text-xs font-extrabold">Hủy</button>
+        <button type="button" onclick="verifyManagerPin()" class="flex-1 py-2.5 rounded-2xl bg-slate-900 text-white text-xs font-black">Mở khóa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL ĐỔI TÊN NHÂN VIÊN ==================== -->
+  <div id="modal-staff" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-xs w-full p-6 space-y-4 shadow-2xl">
+      <h3 class="text-base font-black text-slate-900">👤 Tên Nhân viên làm hàng</h3>
+      <input type="text" id="staff-name-input" onkeydown="if(event.key==='Enter') saveStaffName()" placeholder="Nhập tên của bạn..." class="w-full px-4 py-3 rounded-2xl bg-slate-50 border-2 border-slate-200 focus:border-emerald-500 text-sm font-black outline-none" />
+      <div class="flex gap-2">
+        <button type="button" onclick="closeStaffModal()" class="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-700 text-xs font-extrabold">Đóng</button>
+        <button type="button" onclick="saveStaffName()" class="flex-1 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-black">Lưu tên</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL GOOGLE SHEETS ==================== -->
+  <div id="modal-gsheet" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs items-center justify-center p-3">
+    <div class="bg-white rounded-3xl max-w-xl w-full overflow-hidden shadow-2xl">
+      <div class="px-5 py-4 bg-emerald-700 text-white flex items-center justify-between">
+        <div class="font-black text-sm">📊 Kết nối Google Sheets (Không cần ảnh)</div>
+        <button type="button" onclick="closeGoogleSheetModal()" class="w-8 h-8 rounded-xl bg-emerald-800 text-white text-xs font-black">✕</button>
+      </div>
+      <div class="p-5 space-y-3.5 max-h-[75vh] overflow-y-auto text-xs">
+        <div>
+          <label class="block font-black text-slate-700 mb-1">Link Web App Google Apps Script:</label>
+          <div class="flex gap-2">
+            <input type="url" id="modal-gsheet-url" placeholder="https://script.google.com/macros/s/.../exec" class="flex-1 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-300 font-bold outline-none" />
+            <button type="button" onclick="saveGsheetUrlFromModal()" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white font-black">Lưu</button>
+          </div>
+        </div>
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-black text-slate-700">Mã Google Apps Script mẫu:</span>
+            <button type="button" onclick="copyAppsScriptCode()" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold">📋 Copy mã Script</button>
+          </div>
+          <pre id="apps-script-template" class="p-3 rounded-xl bg-slate-900 text-emerald-300 font-mono text-[11px] overflow-x-auto select-all">function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(data.sheetName) || ss.insertSheet(data.sheetName);
+  if (sheet.getLastRow() === 0 && data.headers) sheet.appendRow(data.headers);
+  if (data.rows && data.rows.length) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, data.rows.length, data.rows[0].length).setValues(data.rows);
+  }
+  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+}</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MÀN HÌNH KHÓA TẠM THỜI ==================== -->
+  <div id="screen-lock-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 text-white flex-col items-center justify-center p-6 text-center space-y-4">
+    <div class="w-16 h-16 rounded-3xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-2xl shadow-lg">WH</div>
+    <div class="text-lg font-black">Màn hình đang khóa tránh chạm nhầm</div>
+    <div id="lock-screen-clock" class="text-sm font-bold text-emerald-400 tabular-nums">--:--:-- · --/--/----</div>
+    <button type="button" onclick="unlockDeviceScreen()" class="px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-lg transition">
+      🔓 Mở khóa màn hình
+    </button>
+  </div>
+
+  <!-- ==================== MODAL CHỌN LOẠI ĐƠN KHI NẠP EXCEL ==================== -->
+  <div id="modal-import-excel" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl border border-slate-200">
+      <div class="px-5 py-4 bg-slate-950 text-white flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div id="modal-imp-title" class="font-black text-sm truncate">📄 Đã đọc file Excel</div>
+          <div class="text-[11px] text-emerald-400 font-bold">Tích chọn loại hàng để hệ thống tự tính tổng SL, Trip &amp; Cửa hàng</div>
+        </div>
+        <button type="button" onclick="closeImportExcelModal()" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-black">✕</button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-black text-slate-700">Chọn nhanh nhóm hàng:</span>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" onclick="selectQuickModalImportTypes('gift_bag')" class="px-3 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 font-extrabold hover:bg-emerald-200 transition">🎯 Chỉ Gift &amp; Túi (Bỏ Normal)</button>
+            <button type="button" onclick="selectQuickModalImportTypes('all')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 font-extrabold hover:bg-slate-200 transition">Chọn tất cả</button>
+          </div>
+        </div>
+
+        <div id="modal-imp-types-wrap" class="flex flex-wrap gap-2"></div>
+
+        <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-1">
+          <div class="text-[11px] font-black uppercase text-emerald-800">📊 Tổng số liệu tự tính từ Excel:</div>
+          <div id="modal-imp-calc-summary" class="text-sm font-black text-emerald-950 tabular-nums">0 Trip · 0 Cửa hàng · 0 thùng/kiện</div>
+        </div>
+
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="closeImportExcelModal()" class="flex-1 py-3 rounded-2xl bg-slate-100 text-slate-700 font-extrabold">Hủy</button>
+          <button type="button" onclick="confirmImportSelectedTasks()" class="flex-2 py-3 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-black shadow-sm transition">
+            ✅ Nạp Excel &amp; Tự Tính Số Lượng
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST THÔNG BÁO ==================== -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-xs sm:max-w-sm pointer-events-none"></div>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ==================== CẤU HÌNH 3 CA LÀM VIỆC ====================
+    const SHIFT_DEFINITIONS = {
+      'Ca 1': { name: 'Ca 1', icon: '☀️', range: '06:00 – 14:00', shortRange: '6h-14h', badge: 'bg-amber-100 text-amber-900 border-amber-200' },
+      'Ca 2': { name: 'Ca 2', icon: '🌤️', range: '14:00 – 22:00', shortRange: '14h-22h', badge: 'bg-blue-100 text-blue-900 border-blue-200' },
+      'Ca 3': { name: 'Ca 3', icon: '🌙', range: '22:00 – 06:00', shortRange: '22h-6h', badge: 'bg-indigo-100 text-indigo-900 border-indigo-200' }
+    };
+
+    const LOCAL_STORAGE_KEY = 'wh_tool_gs25_v7_state';
+    const SETTINGS_STORAGE_KEY = 'wh_tool_gs25_v7_settings';
+
+    // ==================== HÀM TIỆN ÍCH NGÀY GIỜ ====================
+    function pad2(n) { return String(n).padStart(2, '0'); }
+
+    function getTodayStrVN() {
+      const d = new Date();
+      return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}`;
+    }
+
+    function getTodayInputIso() {
+      const d = new Date();
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+    }
+
+    function getTimeStrVN() {
+      const d = new Date();
+      return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    }
+
+    function getFullTimestampVN() {
+      return `${getTimeStrVN()} ${getTodayStrVN()}`;
+    }
+
+    function detectShiftByHour(hour) {
+      if (hour >= 6 && hour < 14) return 'Ca 1';
+      if (hour >= 14 && hour < 22) return 'Ca 2';
+      return 'Ca 3';
+    }
+
+    function inferShiftFromTimeStr(timeStr) {
+      const m = String(timeStr || '').match(/(\d{1,2}):(\d{2})/);
+      if (!m) return getActiveShiftName();
+      return detectShiftByHour(parseInt(m[1], 10));
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function copyTextFallback(text) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.left = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function showToast(msg, type = 'success') {
+      const wrap = document.getElementById('toast-container');
+      if (!wrap) return;
+      const styles = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-rose-600 text-white',
+        warning: 'bg-amber-500 text-slate-950',
+        info: 'bg-slate-900 text-white'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-lg text-xs font-extrabold transition-all duration-300 ${styles[type] || styles.info}`;
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3200);
+    }
+
+    function getShiftBadgeHtml(shiftName) {
+      const info = SHIFT_DEFINITIONS[shiftName] || SHIFT_DEFINITIONS['Ca 1'];
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-black ${info.badge}">${info.icon} ${info.name}</span>`;
+    }
+
+    // ==================== TRẠNG THÁI DỮ LIỆU ====================
+    function createDefaultManualData() {
+      return {
+        planDate: getTodayStrVN(),
+        unitLabel: 'thùng/kiện',
+        planTrips: 0,
+        planStores: 0,
+        planQty: 0,
+        trips: [],
+        entries: []
+      };
+    }
+
+    let currentShift = {
+      shiftDate: getTodayStrVN(),
+      sourceFile: 'Chưa nạp file',
+      tasks: [],
+      manual: createDefaultManualData()
+    };
+
+    let backupsList = [];
+    let logsList = [];
+
+    let isManagerUnlocked = false;
+    let pendingManagerTab = null;
+    let managerPinCode = '1234';
+    let currentStaffName = 'Chung';
+    let savedGsheetWebAppUrl = '';
+    let customFirebaseConfig = null;
+    let shiftOverrideMode = 'AUTO';
+
+    let activeMainTab = 'manual';
+    let workStatusFilter = 'all';
+    let workTypeFilter = 'ALL';
+    let activeModalTaskKey = null;
+    let parsedExcelTempTasks = [];
+    let selectedImportTypes = new Set();
+
+    let confirmResetManualStep = false;
+    let confirmDeleteAllBackupsStep = false;
+    let confirmDeleteSingleBackupId = null;
+    let isManualQtyAuto = true;
+    let selectedStep2TripIds = new Set();
+    let lastUploadedExcelFileName = '';
+
+    // ==================== ĐỒNG HỒ & 3 CA TỰ ĐỘNG ====================
+    function getActiveShiftName() {
+      if (shiftOverrideMode !== 'AUTO' && SHIFT_DEFINITIONS[shiftOverrideMode]) {
+        return shiftOverrideMode;
+      }
+      return detectShiftByHour(new Date().getHours());
+    }
+
+    window.setShiftOverride = function(mode) {
+      shiftOverrideMode = mode;
+      document.querySelectorAll('.shift-mode-btn').forEach((btn) => {
+        const m = btn.getAttribute('data-shift-btn');
+        if (m === mode) {
+          btn.className = 'shift-mode-btn px-2.5 py-1 rounded-lg bg-slate-900 text-white transition whitespace-nowrap';
+        } else {
+          btn.className = 'shift-mode-btn px-2.5 py-1 rounded-lg text-slate-600 hover:bg-white transition whitespace-nowrap';
+        }
+      });
+      const activeShift = getActiveShiftName();
+      const entrySel = document.getElementById('man-entry-shift');
+      if (entrySel) entrySel.value = activeShift;
+      updateLiveClockDisplay();
+      showToast(mode === 'AUTO' ? `Đã bật nhận diện Ca tự động (${activeShift})` : `Đã cố định ghi nhận vào ${activeShift}`, 'info');
+    };
+
+    function updateLiveClockDisplay() {
+      const stamp = `${getTimeStrVN()} · ${getTodayStrVN()}`;
+      const shiftName = getActiveShiftName();
+      const def = SHIFT_DEFINITIONS[shiftName] || SHIFT_DEFINITIONS['Ca 1'];
+
+      const clockEl = document.getElementById('banner-live-clock');
+      if (clockEl) clockEl.textContent = stamp;
+
+      const shiftPill = document.getElementById('banner-active-shift-pill');
+      if (shiftPill) {
+        shiftPill.textContent = `${def.icon} ${def.name} (${def.range})${shiftOverrideMode === 'AUTO' ? '' : ' · Chọn tay'}`;
+        shiftPill.className = `px-3 py-1 rounded-xl text-xs font-black border ${def.badge}`;
+      }
+
+      const manStamp = document.getElementById('man-live-stamp');
+      if (manStamp) manStamp.textContent = stamp;
+
+      const mtTime = document.getElementById('mt-live-time');
+      if (mtTime) mtTime.textContent = `${stamp} (${def.name})`;
+
+      const lockClock = document.getElementById('lock-screen-clock');
+      if (lockClock) lockClock.textContent = stamp;
+    }
+
+    // ==================== LƯU TRỮ & ĐỒNG BỘ ====================
+    let db = null;
+    let isCloudOnline = false;
+
+    function updateCloudIndicator(state, text) {
+      isCloudOnline = (state === 'online');
+      const pill = document.getElementById('cloud-status-pill');
+      const dot = document.getElementById('cloud-status-dot');
+      const label = document.getElementById('cloud-status-text');
+      const mob = document.getElementById('mobile-conn-pill');
+      if (label) label.textContent = text;
+      if (mob) mob.textContent = isCloudOnline ? '● Trực tuyến' : '● Sẵn sàng';
+      if (pill && dot) {
+        if (isCloudOnline) {
+          pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200';
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        } else {
+          pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-slate-100 text-slate-700 border border-slate-200';
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        }
+      }
+    }
+
+    function initCloudConnection() {
+      try {
+        if (window.location.hash && window.location.hash.startsWith('#cfg=')) {
+          const b64 = window.location.hash.slice(5);
+          const decoded = JSON.parse(decodeURIComponent(atob(b64)));
+          if (decoded && decoded.apiKey && decoded.projectId) {
+            customFirebaseConfig = decoded;
+            saveSettingsLocal();
+            history.replaceState(null, '', window.location.pathname + window.location.search);
+          }
+        }
+      } catch (e) {
+        console.warn('Bỏ qua hash cấu hình không hợp lệ');
+      }
+
+      if (!customFirebaseConfig || !customFirebaseConfig.apiKey || !customFirebaseConfig.projectId) {
+        updateCloudIndicator('local', 'Chế độ cục bộ · Tự động lưu trên máy');
+        return;
+      }
+
+      try {
+        const app = initializeApp(customFirebaseConfig, 'wh_gs25_v7');
+        db = getFirestore(app);
+        const stateRef = doc(db, 'wh_gs25_v7_state', 'current');
+        onSnapshot(stateRef, (snap) => {
+          updateCloudIndicator('online', `Trực tuyến · ${customFirebaseConfig.projectId}`);
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data && data.payloadJson) {
+              currentShift = normalizeShiftPayload(JSON.parse(data.payloadJson));
+              saveLocalFallbackState();
+              renderAllViews();
+            }
+          }
+        }, (err) => {
+          console.warn('Lỗi đồng bộ đám mây:', err);
+          updateCloudIndicator('local', 'Chế độ cục bộ · Đã lưu trên máy');
+        });
+      } catch (err) {
+        console.warn('Không khởi tạo được Firebase:', err);
+        updateCloudIndicator('local', 'Chế độ cục bộ · Đã lưu trên máy');
+      }
+    }
+
+    function normalizeShiftPayload(raw) {
+      const m = raw?.manual || createDefaultManualData();
+      return {
+        shiftDate: raw?.shiftDate || getTodayStrVN(),
+        sourceFile: raw?.sourceFile || 'Chưa nạp file',
+        tasks: Array.isArray(raw?.tasks) ? raw.tasks.map((t) => ({
+          ...t,
+          doneShift: t.doneShift || (t.done && t.doneAt ? inferShiftFromTimeStr(t.doneAt) : '')
+        })) : [],
+        manual: {
+          planDate: m.planDate || getTodayStrVN(),
+          unitLabel: m.unitLabel || 'thùng/kiện',
+          planTrips: Number(m.planTrips) || 0,
+          planStores: Number(m.planStores) || 0,
+          planQty: Number(m.planQty) || 0,
+          trips: Array.isArray(m.trips) ? m.trips : [],
+          entries: Array.isArray(m.entries) ? m.entries : []
+        }
+      };
+    }
+
+    function saveLocalFallbackState() {
+      try {
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({
+          currentShift,
+          backupsList: backupsList.slice(0, 30),
+          logsList: logsList.slice(0, 120)
+        }));
+      } catch (e) {
+        console.warn('Lỗi lưu localStorage:', e);
+      }
+    }
+
+    function loadLocalFallbackState() {
+      try {
+        const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed.currentShift) currentShift = normalizeShiftPayload(parsed.currentShift);
+        if (Array.isArray(parsed.backupsList)) backupsList = parsed.backupsList;
+        if (Array.isArray(parsed.logsList)) logsList = parsed.logsList;
+      } catch (e) {
+        console.warn('Lỗi đọc localStorage:', e);
+      }
+    }
+
+    function saveSettingsLocal() {
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({
+          managerPinCode,
+          currentStaffName,
+          savedGsheetWebAppUrl,
+          customFirebaseConfig
+        }));
+      } catch (e) {
+        console.warn('Lỗi lưu cài đặt:', e);
+      }
+    }
+
+    function loadSettingsLocal() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+        if (!raw) return;
+        const s = JSON.parse(raw);
+        if (s.managerPinCode) managerPinCode = s.managerPinCode;
+        if (s.currentStaffName) currentStaffName = s.currentStaffName;
+        if (s.savedGsheetWebAppUrl) savedGsheetWebAppUrl = s.savedGsheetWebAppUrl;
+        if (s.customFirebaseConfig) customFirebaseConfig = s.customFirebaseConfig;
+      } catch (e) {
+        console.warn('Lỗi đọc cài đặt:', e);
+      }
+    }
+
+    async function persistShiftState(action = '', detail = '') {
+      if (action) {
+        logsList.unshift({
+          id: `LOG_${Date.now()}`,
+          action,
+          detail,
+          staff: currentStaffName,
+          time: `${getFullTimestampVN()} (${getActiveShiftName()})`
+        });
+        if (logsList.length > 120) logsList = logsList.slice(0, 120);
+      }
+      saveLocalFallbackState();
+
+      if (db && isCloudOnline) {
+        try {
+          const stateRef = doc(db, 'wh_gs25_v7_state', 'current');
+          await setDoc(stateRef, {
+            payloadJson: JSON.stringify(currentShift),
+            updatedAt: Date.now(),
+            updatedBy: currentStaffName
+          });
+        } catch (err) {
+          console.warn('Lỗi ghi đám mây:', err);
+        }
+      }
+    }
+
+    // ==================== QUYỀN QUẢN LÝ & ĐIỀU HƯỚNG ====================
+    function updateManagerUiState() {
+      const btn = document.getElementById('btn-manager-toggle');
+      if (btn) {
+        if (isManagerUnlocked) {
+          btn.textContent = '🔓 Đã mở Quản lý (Bấm khóa)';
+          btn.className = 'px-3 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 border border-emerald-300 text-xs font-extrabold transition';
+        } else {
+          btn.textContent = '🔒 Mở khóa Quản lý';
+          btn.className = 'px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-extrabold transition';
+        }
+      }
+      document.querySelectorAll('.mgr-lock-icon').forEach((ic) => {
+        ic.textContent = isManagerUnlocked ? '🔓' : '🔒';
+      });
+    }
+
+    window.handleManagerToggleClick = function() {
+      if (isManagerUnlocked) {
+        isManagerUnlocked = false;
+        updateManagerUiState();
+        if (['import', 'backup', 'settings'].includes(activeMainTab)) {
+          window.switchMainTab('manual');
+        }
+        showToast('Đã khóa lại quyền Quản lý.', 'info');
+      } else {
+        openPinModal();
+      }
+    };
+
+    function openPinModal() {
+      const m = document.getElementById('modal-pin');
+      const inp = document.getElementById('pin-verify-input');
+      if (inp) inp.value = '';
+      if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+      setTimeout(() => inp && inp.focus(), 50);
+    }
+
+    window.closePinModal = function() {
+      const m = document.getElementById('modal-pin');
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+      pendingManagerTab = null;
+    };
+
+    window.verifyManagerPin = function() {
+      const val = (document.getElementById('pin-verify-input')?.value || '').trim();
+      if (val === managerPinCode) {
+        isManagerUnlocked = true;
+        updateManagerUiState();
+        const target = pendingManagerTab;
+        window.closePinModal();
+        showToast('Đã mở khóa quyền Quản lý!', 'success');
+        if (target) window.switchMainTab(target);
+      } else {
+        showToast('Sai mã PIN Quản lý! (Mặc định: 1234)', 'error');
+      }
+    };
+
+    window.switchMainTab = function(tabName) {
+      if (['backup', 'settings'].includes(tabName) && !isManagerUnlocked) {
+        pendingManagerTab = tabName;
+        openPinModal();
+        return;
+      }
+
+      activeMainTab = tabName;
+      const allTabs = ['manual', 'work', 'report', 'import', 'backup', 'settings'];
+      allTabs.forEach((t) => {
+        const sec = document.getElementById(`tab-${t}`);
+        if (sec) sec.classList.toggle('hidden', t !== tabName);
+
+        const dBtn = document.getElementById(`nav-desk-${t}`);
+        if (dBtn) {
+          dBtn.className = (t === tabName)
+            ? 'w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-extrabold bg-emerald-500 text-slate-950 transition'
+            : 'w-full flex items-center justify-between px-3.5 py-3 rounded-2xl text-sm font-bold text-slate-300 hover:bg-slate-900 transition';
+        }
+        const dBadge = document.getElementById(`badge-desk-${t}`);
+        if (dBadge) {
+          dBadge.className = (t === tabName)
+            ? 'px-2 py-0.5 rounded-full text-xs font-black bg-slate-950/20 text-slate-950'
+            : 'px-2 py-0.5 rounded-full text-xs font-black bg-slate-800 text-slate-200';
+        }
+
+        const mBtn = document.getElementById(`nav-mob-${t}`);
+        if (mBtn) {
+          const isWide = (t === 'manual' || t === 'work' || t === 'report');
+          if (t === tabName) {
+            mBtn.className = isWide
+              ? 'flex-1 min-w-[105px] py-2 px-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shrink-0'
+              : 'py-2 px-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs shrink-0';
+          } else {
+            mBtn.className = isWide
+              ? 'flex-1 min-w-[105px] py-2 px-2.5 rounded-xl bg-slate-900 text-slate-300 font-bold text-xs flex items-center justify-center gap-1.5 shrink-0'
+              : 'py-2 px-2.5 rounded-xl bg-slate-900 text-slate-300 font-bold text-xs shrink-0';
+          }
+        }
+      });
+
+      if (tabName === 'manual') renderManualTab();
+      if (tabName === 'work') renderWorkCards();
+      if (tabName === 'report') renderReportTab();
+      if (tabName === 'backup') renderBackupsAndLogs();
+      if (tabName === 'settings') {
+        const gEl = document.getElementById('set-gsheet-url');
+        if (gEl) gEl.value = savedGsheetWebAppUrl;
+      }
+    };
+
+    window.lockDeviceScreen = function() {
+      isManagerUnlocked = false;
+      updateManagerUiState();
+      if (['import', 'backup', 'settings'].includes(activeMainTab)) {
+        window.switchMainTab('manual');
+      }
+      const ov = document.getElementById('screen-lock-overlay');
+      if (ov) { ov.classList.remove('hidden'); ov.classList.add('flex'); }
+    };
+
+    window.unlockDeviceScreen = function() {
+      const ov = document.getElementById('screen-lock-overlay');
+      if (ov) { ov.classList.add('hidden'); ov.classList.remove('flex'); }
+    };
+
+    window.openStaffModal = function() {
+      const inp = document.getElementById('staff-name-input');
+      if (inp) inp.value = currentStaffName;
+      const m = document.getElementById('modal-staff');
+      if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+      setTimeout(() => inp && inp.focus(), 50);
+    };
+
+    window.closeStaffModal = function() {
+      const m = document.getElementById('modal-staff');
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+    };
+
+    window.saveStaffName = function() {
+      const val = (document.getElementById('staff-name-input')?.value || '').trim();
+      if (!val) { showToast('Vui lòng nhập tên nhân viên!', 'warning'); return; }
+      currentStaffName = val;
+      saveSettingsLocal();
+      const manStaff = document.getElementById('man-entry-staff');
+      if (manStaff) manStaff.value = currentStaffName;
+      window.closeStaffModal();
+      renderAllViews();
+      showToast(`Đã đổi nhân viên thành: ${currentStaffName}`, 'success');
+    };
+
+    // ==================== RENDER TỔNG QUAN ====================
+    function getManualTotals() {
+      const m = currentShift.manual || createDefaultManualData();
+      const doneTrips = m.entries.reduce((s, e) => s + (Number(e.tripCount) || 0), 0);
+      const doneStores = m.entries.reduce((s, e) => s + (Number(e.storesDone) || 0), 0);
+      const doneQty = m.entries.reduce((s, e) => s + (Number(e.qtyDone) || 0), 0);
+      const remTrips = Math.max(0, Number(((Number(m.planTrips) || 0) - doneTrips).toFixed(2)));
+      const remStores = Math.max(0, (Number(m.planStores) || 0) - doneStores);
+      const remQty = Math.max(0, Number(((Number(m.planQty) || 0) - doneQty).toFixed(2)));
+      const storePct = m.planStores > 0 ? Math.min(100, Math.round((doneStores / m.planStores) * 100)) : 0;
+      const remQtyPct = m.planQty > 0 ? Math.max(0, Math.round((remQty / m.planQty) * 100)) : 0;
+      return { m, doneTrips, doneStores, doneQty, remTrips, remStores, remQty, storePct, remQtyPct };
+    }
+
+    function renderAllViews() {
+      const total = currentShift.tasks.length;
+      const done = currentShift.tasks.filter((t) => t.done).length;
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+      const man = getManualTotals();
+
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt('sidebar-shift-date', currentShift.manual?.planDate || currentShift.shiftDate || getTodayStrVN());
+      setTxt('sidebar-source-file', currentShift.sourceFile || 'Chưa nạp file');
+      if (man.m.planStores > 0 || man.m.planQty > 0) {
+        setTxt('top-progress-pill', `Còn ${man.remStores}/${man.m.planStores} CH · Còn ${man.remQty.toLocaleString('vi-VN')} ${man.m.unitLabel}`);
+      } else {
+        setTxt('top-progress-pill', `${done}/${total} mặt hàng Excel (${pct}%)`);
+      }
+      setTxt('badge-desk-manual', `${man.remStores} CH`);
+      setTxt('badge-mob-manual', `${man.remStores} CH`);
+      setTxt('badge-desk-work', Math.max(0, total - done));
+      setTxt('badge-mob-work', Math.max(0, total - done));
+      setTxt('badge-desk-report', `${pct}%`);
+      setTxt('badge-mob-report', `${pct}%`);
+      setTxt('header-staff-name', currentStaffName);
+
+      renderManualTab();
+      renderWorkTypeFilterBar();
+      if (activeMainTab === 'work') renderWorkCards();
+      if (activeMainTab === 'report') renderReportTab();
+      if (activeMainTab === 'backup') renderBackupsAndLogs();
+    }
+
+    // ==================== TAB 0: CHỐT CA THỦ CÔNG & TỰ TÍNH TỒN ====================
+    function vnDateToIso(vnStr) {
+      const parts = String(vnStr || '').split('/');
+      if (parts.length === 3) return `${parts[2]}-${parts[1].padStart(2, '0')}-${parts[0].padStart(2, '0')}`;
+      return getTodayInputIso();
+    }
+
+    function renderManualTab() {
+      if (!currentShift.manual) currentShift.manual = createDefaultManualData();
+      const { m, doneTrips, doneStores, doneQty, remTrips, remStores, remQty, storePct, remQtyPct } = getManualTotals();
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+
+      setTxt('man-kpi-plan-stores', m.planStores.toLocaleString('vi-VN'));
+      setTxt('man-kpi-plan-sub', `${m.planTrips} Trip · ${m.planQty.toLocaleString('vi-VN')} ${m.unitLabel}`);
+      setTxt('man-kpi-done-stores', doneStores.toLocaleString('vi-VN'));
+      setTxt('man-kpi-done-pct', `${storePct}%`);
+      setTxt('man-kpi-done-sub', `${doneTrips} Trip · ${doneQty.toLocaleString('vi-VN')} ${m.unitLabel}`);
+      const bar = document.getElementById('man-kpi-bar');
+      if (bar) bar.style.width = `${storePct}%`;
+
+      setTxt('man-kpi-rem-stores', remStores.toLocaleString('vi-VN'));
+      setTxt('man-kpi-rem-trips', `Còn ${remTrips} Trip chưa xong`);
+      setTxt('man-kpi-rem-qty', remQty.toLocaleString('vi-VN'));
+      setTxt('man-kpi-unit-label', m.unitLabel);
+      setTxt('man-kpi-rem-qty-pct', `Còn ${remQtyPct}% tổng sản lượng`);
+
+      const activeId = document.activeElement?.id || '';
+      if (activeId !== 'man-plan-date') {
+        const el = document.getElementById('man-plan-date');
+        if (el) el.value = vnDateToIso(m.planDate);
+      }
+      if (activeId !== 'man-plan-unit') {
+        const el = document.getElementById('man-plan-unit');
+        if (el) el.value = m.unitLabel || 'thùng/kiện';
+      }
+      if (activeId !== 'man-plan-trips') {
+        const el = document.getElementById('man-plan-trips');
+        if (el) el.value = m.planTrips || '';
+      }
+      if (activeId !== 'man-plan-stores') {
+        const el = document.getElementById('man-plan-stores');
+        if (el) el.value = m.planStores || '';
+      }
+      if (activeId !== 'man-plan-qty') {
+        const el = document.getElementById('man-plan-qty');
+        if (el) el.value = m.planQty || '';
+      }
+
+      const staffInp = document.getElementById('man-entry-staff');
+      if (staffInp && !staffInp.value && activeId !== 'man-entry-staff') {
+        staffInp.value = currentStaffName;
+      }
+
+      const calcShift = (shName) => {
+        const arr = m.entries.filter((e) => e.shift === shName);
+        const st = arr.reduce((s, e) => s + (Number(e.storesDone) || 0), 0);
+        const qt = arr.reduce((s, e) => s + (Number(e.qtyDone) || 0), 0);
+        const tr = arr.reduce((s, e) => s + (Number(e.tripCount) || 0), 0);
+        return `${st.toLocaleString('vi-VN')} CH · ${qt.toLocaleString('vi-VN')} ${m.unitLabel} · ${tr} Trip`;
+      };
+      setTxt('man-c1-summary', calcShift('Ca 1'));
+      setTxt('man-c2-summary', calcShift('Ca 2'));
+      setTxt('man-c3-summary', calcShift('Ca 3'));
+
+      const avgPerStore = m.planStores > 0 ? Number((m.planQty / m.planStores).toFixed(2)) : 0;
+      const avgPerTrip = m.planTrips > 0 ? Number((m.planQty / m.planTrips).toFixed(2)) : 0;
+      setTxt('man-plan-avg-hint', `📊 Định mức từ Excel: ~${avgPerStore} ${m.unitLabel}/CH · ~${avgPerTrip} ${m.unitLabel}/Trip`);
+
+      const srcBadge = document.getElementById('man-excel-source-badge');
+      if (srcBadge) {
+        srcBadge.textContent = (currentShift.sourceFile && currentShift.sourceFile !== 'Chưa nạp file')
+          ? `📄 ${currentShift.sourceFile} (${m.planTrips} Trip · ${m.planStores} CH · ${m.planQty.toLocaleString('vi-VN')} ${m.unitLabel})`
+          : 'Chưa nạp file Excel (Tự cộng SL, Trip, CH)';
+      }
+
+      // Hiển thị các chip chọn Trip từ Excel ngay trong Bước 2
+      const step2Box = document.getElementById('man-step2-trip-box');
+      const step2Chips = document.getElementById('man-step2-trip-chips');
+      if (step2Box && step2Chips) {
+        if (m.trips.length === 0) {
+          step2Box.classList.add('hidden');
+        } else {
+          step2Box.classList.remove('hidden');
+          step2Chips.innerHTML = m.trips.map((tr) => {
+            const isPicked = selectedStep2TripIds.has(tr.id);
+            if (tr.done) {
+              return `<span class="px-2.5 py-1 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-extrabold opacity-80">✅ ${escapeHtml(tr.tripName)} (${tr.stores} CH · ${tr.qty} SL)</span>`;
+            }
+            return `
+              <button type="button" onclick="toggleStep2TripChip('${escapeHtml(tr.id)}')" class="px-2.5 py-1 rounded-xl border text-[11px] font-extrabold transition ${isPicked ? 'bg-slate-900 text-white border-slate-900 shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:border-emerald-500'}">
+                ${isPicked ? '☑' : '☐'} ${escapeHtml(tr.tripName)} (${tr.stores} CH · ${tr.qty} SL)
+              </button>`;
+          }).join('');
+        }
+      }
+
+      const tripsGrid = document.getElementById('man-trips-grid');
+      if (tripsGrid) {
+        if (m.trips.length === 0) {
+          tripsGrid.innerHTML = `<div class="col-span-full text-xs text-slate-400 text-center py-3.5 bg-slate-50 rounded-2xl border border-dashed border-slate-200">Chưa thêm Trip lẻ. Bạn có thể nhập tổng ở Bước 1 &amp; 2 hoặc thêm từng Trip ở trên để bấm 1 chạm.</div>`;
+        } else {
+          tripsGrid.innerHTML = m.trips.map((tr) => `
+            <div class="p-3 rounded-2xl border-2 ${tr.done ? 'border-emerald-300 bg-emerald-50/50' : 'border-slate-200 bg-white'} flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-black text-slate-900 flex items-center gap-1.5 flex-wrap">
+                  <span>${escapeHtml(tr.tripName)}</span>
+                  ${tr.done && tr.doneShift ? getShiftBadgeHtml(tr.doneShift) : ''}
+                </div>
+                <div class="text-[11px] font-bold text-slate-600 mt-0.5">${tr.stores} CH · ${Number(tr.qty).toLocaleString('vi-VN')} ${escapeHtml(m.unitLabel)}</div>
+                ${tr.done ? `<div class="text-[10px] font-bold text-emerald-700 mt-0.5 tabular-nums">✅ ${escapeHtml(tr.doneBy || '')} · ${escapeHtml(tr.doneAt || '')}</div>` : ''}
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="toggleManualTripDone('${escapeHtml(tr.id)}')" class="px-2.5 py-1.5 rounded-xl text-[11px] font-black transition ${tr.done ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}">
+                  ${tr.done ? '↩️ Mở lại' : '✅ Xong Trip'}
+                </button>
+                <button type="button" onclick="deleteManualTrip('${escapeHtml(tr.id)}')" class="w-7 h-7 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-black">✕</button>
+              </div>
+            </div>
+          `).join('');
+        }
+      }
+
+      const tbody = document.getElementById('man-entries-tbody');
+      if (tbody) {
+        if (m.entries.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="8" class="py-7 text-center text-slate-400 font-bold">Chưa có lượt chốt ca nào trong ngày. Hãy nhập ở Bước 2 phía trên.</td></tr>`;
+        } else {
+          tbody.innerHTML = m.entries.map((e) => `
+            <tr class="hover:bg-slate-50">
+              <td class="py-2.5 px-3 whitespace-nowrap">${getShiftBadgeHtml(e.shift)}</td>
+              <td class="py-2.5 px-3 font-bold text-slate-700 tabular-nums whitespace-nowrap">${escapeHtml(e.timeStr)}</td>
+              <td class="py-2.5 px-3 text-center font-black text-slate-900">${e.tripCount}</td>
+              <td class="py-2.5 px-3 text-center font-black text-emerald-700">${Number(e.storesDone).toLocaleString('vi-VN')}</td>
+              <td class="py-2.5 px-3 text-center font-black text-blue-700">${Number(e.qtyDone).toLocaleString('vi-VN')}</td>
+              <td class="py-2.5 px-3 text-slate-700">
+                ${e.tripNames ? `<span class="font-extrabold text-slate-900">${escapeHtml(e.tripNames)}</span>` : ''}
+                ${e.tripNames && e.note ? ' · ' : ''}
+                <span>${escapeHtml(e.note || '')}</span>
+              </td>
+              <td class="py-2.5 px-3 font-bold text-slate-700 whitespace-nowrap">${escapeHtml(e.staff || '')}</td>
+              <td class="py-2.5 px-3 text-center">
+                <button type="button" onclick="deleteManualEntry('${escapeHtml(e.id)}')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-black">✕</button>
+              </td>
+            </tr>
+          `).join('');
+        }
+      }
+
+      updateManualLivePreview();
+    }
+
+    function computeAutoManualQty(addTrips, addStores) {
+      const { m, remTrips, remStores, remQty } = getManualTotals();
+      if (m.planQty <= 0) return 0;
+
+      if ((m.planStores > 0 && addStores >= remStores && remStores > 0) || (m.planTrips > 0 && addTrips >= remTrips && remTrips > 0)) {
+        return remQty;
+      }
+      if (addStores > 0 && m.planStores > 0) {
+        return Math.min(remQty, Math.round((addStores / m.planStores) * m.planQty));
+      }
+      if (addTrips > 0 && m.planTrips > 0) {
+        return Math.min(remQty, Math.round((addTrips / m.planTrips) * m.planQty));
+      }
+      return 0;
+    }
+
+    window.onManualCountInputChanged = function() {
+      const addTrips = parseFloat(document.getElementById('man-entry-trips')?.value) || 0;
+      const addStores = parseFloat(document.getElementById('man-entry-stores')?.value) || 0;
+      const qtyEl = document.getElementById('man-entry-qty');
+
+      if (isManualQtyAuto && qtyEl) {
+        const autoQty = computeAutoManualQty(addTrips, addStores);
+        qtyEl.value = (addTrips > 0 || addStores > 0) ? autoQty : '';
+      }
+      updateManualLivePreview();
+    };
+
+    window.onManualQtyCustomInput = function() {
+      const qtyEl = document.getElementById('man-entry-qty');
+      const recalcBtn = document.getElementById('btn-recalc-man-qty');
+      if (!qtyEl || qtyEl.value.trim() === '') {
+        isManualQtyAuto = true;
+        if (recalcBtn) recalcBtn.classList.add('hidden');
+        window.onManualCountInputChanged();
+        return;
+      }
+      isManualQtyAuto = false;
+      if (recalcBtn) recalcBtn.classList.remove('hidden');
+      updateManualLivePreview();
+    };
+
+    window.recalcManualQtyFromCounts = function() {
+      isManualQtyAuto = true;
+      const recalcBtn = document.getElementById('btn-recalc-man-qty');
+      if (recalcBtn) recalcBtn.classList.add('hidden');
+      window.onManualCountInputChanged();
+      showToast('Đã tính lại lượng hàng tự động theo định mức!', 'info');
+    };
+
+    window.onManualTripNamesInput = function() {
+      const m = currentShift.manual;
+      if (!m || !Array.isArray(m.trips) || m.trips.length === 0) return;
+      const raw = (document.getElementById('man-entry-trip-names')?.value || '').toLowerCase();
+      if (!raw.trim()) return;
+
+      const tokens = raw.split(/[,;/\n]+/).map((s) => s.trim()).filter(Boolean);
+      if (tokens.length === 0) return;
+
+      const matched = m.trips.filter((t) => {
+        const tName = t.tripName.toLowerCase();
+        return tokens.some((tok) => tName === tok || tName.includes(tok));
+      });
+
+      if (matched.length > 0) {
+        const sumStores = matched.reduce((s, t) => s + (Number(t.stores) || 0), 0);
+        const sumQty = matched.reduce((s, t) => s + (Number(t.qty) || 0), 0);
+        const trEl = document.getElementById('man-entry-trips');
+        const stEl = document.getElementById('man-entry-stores');
+        const qtEl = document.getElementById('man-entry-qty');
+        if (trEl) trEl.value = matched.length;
+        if (stEl) stEl.value = sumStores;
+        if (qtEl) qtEl.value = sumQty;
+        isManualQtyAuto = false;
+        const recalcBtn = document.getElementById('btn-recalc-man-qty');
+        if (recalcBtn) recalcBtn.classList.remove('hidden');
+        updateManualLivePreview();
+      }
+    };
+
+    window.updateManualLivePreview = function() {
+      const { m, remTrips, remStores, remQty } = getManualTotals();
+      const addTrips = parseFloat(document.getElementById('man-entry-trips')?.value) || 0;
+      const addStores = parseFloat(document.getElementById('man-entry-stores')?.value) || 0;
+      const rawQtyVal = document.getElementById('man-entry-qty')?.value;
+      const addQty = (rawQtyVal !== undefined && rawQtyVal.trim() !== '')
+        ? (parseFloat(rawQtyVal) || 0)
+        : computeAutoManualQty(addTrips, addStores);
+
+      const nextTrips = Math.max(0, Number((remTrips - addTrips).toFixed(2)));
+      const nextStores = Math.max(0, remStores - addStores);
+      const nextQty = Math.max(0, Number((remQty - addQty).toFixed(2)));
+
+      const modeEl = document.getElementById('man-live-calc-mode');
+      if (modeEl) {
+        modeEl.textContent = isManualQtyAuto
+          ? `✨ Web tự tính xong ~${addQty.toLocaleString('vi-VN')} ${m.unitLabel} → Còn lại:`
+          : `✍️ Nhập tay xong ${addQty.toLocaleString('vi-VN')} ${m.unitLabel} → Còn lại:`;
+      }
+
+      const el = document.getElementById('man-live-preview-text');
+      if (el) {
+        el.textContent = `${nextStores.toLocaleString('vi-VN')} CH · ${nextQty.toLocaleString('vi-VN')} ${m.unitLabel} · ${nextTrips} Trip`;
+      }
+    };
+
+    window.toggleStep2TripChip = function(tripId) {
+      if (selectedStep2TripIds.has(tripId)) selectedStep2TripIds.delete(tripId);
+      else selectedStep2TripIds.add(tripId);
+      syncStep2InputsFromSelectedTrips();
+      renderManualTab();
+    };
+
+    window.clearStep2TripSelection = function() {
+      selectedStep2TripIds.clear();
+      ['man-entry-trips', 'man-entry-stores', 'man-entry-qty', 'man-entry-trip-names'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      isManualQtyAuto = true;
+      const recalcBtn = document.getElementById('btn-recalc-man-qty');
+      if (recalcBtn) recalcBtn.classList.add('hidden');
+      renderManualTab();
+    };
+
+    function syncStep2InputsFromSelectedTrips() {
+      const m = currentShift.manual;
+      if (!m) return;
+      const picked = m.trips.filter((t) => selectedStep2TripIds.has(t.id) && !t.done);
+      const trEl = document.getElementById('man-entry-trips');
+      const stEl = document.getElementById('man-entry-stores');
+      const qtEl = document.getElementById('man-entry-qty');
+      const nmEl = document.getElementById('man-entry-trip-names');
+
+      if (picked.length === 0) {
+        if (trEl) trEl.value = '';
+        if (stEl) stEl.value = '';
+        if (qtEl) qtEl.value = '';
+        if (nmEl) nmEl.value = '';
+        isManualQtyAuto = true;
+        return;
+      }
+
+      const sumStores = picked.reduce((s, t) => s + (Number(t.stores) || 0), 0);
+      const sumQty = picked.reduce((s, t) => s + (Number(t.qty) || 0), 0);
+      if (trEl) trEl.value = picked.length;
+      if (stEl) stEl.value = sumStores;
+      if (qtEl) qtEl.value = sumQty;
+      if (nmEl) nmEl.value = picked.map((t) => t.tripName).join(', ');
+      isManualQtyAuto = false;
+    }
+
+    window.saveManualPlan = async function() {
+      if (!currentShift.manual) currentShift.manual = createDefaultManualData();
+      const dateIso = document.getElementById('man-plan-date')?.value || getTodayInputIso();
+      const [y, mo, d] = dateIso.split('-');
+      const planDate = (y && mo && d) ? `${d}/${mo}/${y}` : getTodayStrVN();
+
+      const planTrips = Math.max(0, parseFloat(document.getElementById('man-plan-trips')?.value) || 0);
+      const planStores = Math.max(0, parseInt(document.getElementById('man-plan-stores')?.value, 10) || 0);
+      const planQty = Math.max(0, parseFloat(document.getElementById('man-plan-qty')?.value) || 0);
+      const unitLabel = (document.getElementById('man-plan-unit')?.value || '').trim() || 'thùng/kiện';
+
+      currentShift.manual.planDate = planDate;
+      currentShift.manual.planTrips = planTrips;
+      currentShift.manual.planStores = planStores;
+      currentShift.manual.planQty = planQty;
+      currentShift.manual.unitLabel = unitLabel;
+      currentShift.shiftDate = planDate;
+
+      renderAllViews();
+      showToast(`Đã lưu Kế hoạch ${planDate}: ${planStores} CH · ${planTrips} Trip · ${planQty} ${unitLabel}`, 'success');
+      await persistShiftState('CẬP NHẬT KẾ HOẠCH NGÀY', `${planStores} CH · ${planTrips} Trip · ${planQty} ${unitLabel}`);
+    };
+
+    window.syncManualPlanFromExcel = async function() {
+      if (currentShift.tasks.length === 0) {
+        showToast('Chưa nạp file Excel nào! Bạn có thể tự nhập số trực tiếp ở Bước 1.', 'warning');
+        return;
+      }
+      if (!currentShift.manual) currentShift.manual = createDefaultManualData();
+
+      const tripMap = new Map();
+      const storeSet = new Set();
+      let totalQty = 0;
+
+      currentShift.tasks.forEach((t) => {
+        storeSet.add(t.storeId);
+        const q = Number(t.totalQty) || 0;
+        totalQty += q;
+        const trName = t.trip || 'Trip 1';
+        if (!tripMap.has(trName)) tripMap.set(trName, { storesSet: new Set(), qty: 0 });
+        const item = tripMap.get(trName);
+        item.storesSet.add(t.storeId);
+        item.qty += q;
+      });
+
+      currentShift.manual.planDate = currentShift.shiftDate || getTodayStrVN();
+      currentShift.manual.planTrips = tripMap.size;
+      currentShift.manual.planStores = storeSet.size;
+      currentShift.manual.planQty = totalQty;
+      currentShift.manual.trips = Array.from(tripMap.entries()).map(([name, info], idx) => ({
+        id: `TR_${Date.now()}_${idx}`,
+        tripName: name,
+        stores: info.storesSet.size,
+        qty: info.qty,
+        done: false,
+        doneShift: '',
+        doneAt: '',
+        doneBy: ''
+      }));
+
+      renderAllViews();
+      showToast(`Đã lấy từ Excel: ${tripMap.size} Trip · ${storeSet.size} CH · ${totalQty} SL!`, 'success');
+      await persistShiftState('LẤY KẾ HOẠCH TỪ EXCEL', `${tripMap.size} Trip · ${storeSet.size} CH · ${totalQty} SL`);
+    };
+
+    window.submitManualShiftEntry = async function() {
+      if (!currentShift.manual) currentShift.manual = createDefaultManualData();
+      const shift = document.getElementById('man-entry-shift')?.value || getActiveShiftName();
+      const staff = (document.getElementById('man-entry-staff')?.value || '').trim() || currentStaffName;
+      const tripCount = Math.max(0, parseFloat(document.getElementById('man-entry-trips')?.value) || 0);
+      const storesDone = Math.max(0, parseInt(document.getElementById('man-entry-stores')?.value, 10) || 0);
+      const rawQtyStr = (document.getElementById('man-entry-qty')?.value || '').trim();
+      const qtyDone = rawQtyStr !== ''
+        ? Math.max(0, parseFloat(rawQtyStr) || 0)
+        : computeAutoManualQty(tripCount, storesDone);
+      const tripNames = (document.getElementById('man-entry-trip-names')?.value || '').trim();
+      const note = (document.getElementById('man-entry-note')?.value || '').trim();
+
+      if (tripCount === 0 && storesDone === 0 && qtyDone === 0) {
+        showToast('Hãy chọn Trip hoặc nhập số Cửa hàng đã làm!', 'warning');
+        return;
+      }
+
+      const stamp = getFullTimestampVN();
+      const pickedTrips = currentShift.manual.trips.filter((t) => selectedStep2TripIds.has(t.id) && !t.done);
+      pickedTrips.forEach((tr) => {
+        tr.done = true;
+        tr.doneShift = shift;
+        tr.doneAt = stamp;
+        tr.doneBy = staff;
+      });
+
+      currentShift.manual.entries.unshift({
+        id: `EN_${Date.now()}`,
+        shift,
+        timeStr: stamp,
+        tripCount,
+        tripNames: tripNames || pickedTrips.map((t) => t.tripName).join(', '),
+        storesDone,
+        qtyDone,
+        staff,
+        note,
+        linkedTripId: pickedTrips.length === 1 ? pickedTrips[0].id : ''
+      });
+
+      selectedStep2TripIds.clear();
+      ['man-entry-trips', 'man-entry-stores', 'man-entry-qty', 'man-entry-trip-names', 'man-entry-note'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      isManualQtyAuto = true;
+      const recalcBtn = document.getElementById('btn-recalc-man-qty');
+      if (recalcBtn) recalcBtn.classList.add('hidden');
+
+      renderAllViews();
+      const { remStores, remQty, m } = getManualTotals();
+      showToast(`✅ Đã chốt ${shift}: +${storesDone} CH (~${qtyDone} ${m.unitLabel}). Còn lại: ${remStores} CH · ${remQty} ${m.unitLabel}`, 'success');
+      await persistShiftState(`CHỐT ${shift.toUpperCase()}`, `Xong ${storesDone} CH · ${tripCount} Trip · ${qtyDone} ${m.unitLabel} (Còn ${remStores} CH · ${remQty} ${m.unitLabel})`);
+    };
+
+    window.deleteManualEntry = async function(entryId) {
+      if (!currentShift.manual) return;
+      const target = currentShift.manual.entries.find((e) => e.id === entryId);
+      if (target && target.linkedTripId) {
+        const tr = currentShift.manual.trips.find((t) => t.id === target.linkedTripId);
+        if (tr) { tr.done = false; tr.doneShift = ''; tr.doneAt = ''; tr.doneBy = ''; }
+      }
+      currentShift.manual.entries = currentShift.manual.entries.filter((e) => e.id !== entryId);
+      renderAllViews();
+      showToast('Đã xóa dòng chốt ca vừa chọn.', 'info');
+      await persistShiftState('XÓA DÒNG CHỐT CA', target ? `${target.shift} (${target.storesDone} CH)` : entryId);
+    };
+
+    window.addManualTripRow = async function() {
+      if (!currentShift.manual) currentShift.manual = createDefaultManualData();
+      const tripName = (document.getElementById('man-trip-name')?.value || '').trim();
+      const stores = Math.max(0, parseInt(document.getElementById('man-trip-stores')?.value, 10) || 0);
+      const qty = Math.max(0, parseFloat(document.getElementById('man-trip-qty')?.value) || 0);
+
+      if (!tripName) {
+        showToast('Vui lòng nhập tên Trip (VD: Trip 23)!', 'warning');
+        return;
+      }
+
+      currentShift.manual.trips.push({
+        id: `TR_${Date.now()}`,
+        tripName,
+        stores,
+        qty,
+        done: false,
+        doneShift: '',
+        doneAt: '',
+        doneBy: ''
+      });
+
+      if (currentShift.manual.planTrips === 0 && currentShift.manual.planStores === 0 && currentShift.manual.planQty === 0) {
+        currentShift.manual.planTrips = currentShift.manual.trips.length;
+        currentShift.manual.planStores = currentShift.manual.trips.reduce((s, t) => s + t.stores, 0);
+        currentShift.manual.planQty = currentShift.manual.trips.reduce((s, t) => s + t.qty, 0);
+      }
+
+      ['man-trip-name', 'man-trip-stores', 'man-trip-qty'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+
+      renderAllViews();
+      showToast(`Đã thêm ${tripName} (${stores} CH · ${qty} ${currentShift.manual.unitLabel})`, 'success');
+      await persistShiftState('THÊM TRIP', `${tripName}: ${stores} CH · ${qty}`);
+    };
+
+    window.applyTripListToPlan = async function() {
+      if (!currentShift.manual || currentShift.manual.trips.length === 0) {
+        showToast('Chưa có Trip nào trong danh sách để cộng tổng!', 'warning');
+        return;
+      }
+      const trips = currentShift.manual.trips;
+      currentShift.manual.planTrips = trips.length;
+      currentShift.manual.planStores = trips.reduce((s, t) => s + (Number(t.stores) || 0), 0);
+      currentShift.manual.planQty = trips.reduce((s, t) => s + (Number(t.qty) || 0), 0);
+      renderAllViews();
+      showToast(`Đã cập nhật Kế hoạch ngày theo tổng ${trips.length} Trip!`, 'success');
+      await persistShiftState('TỔNG HỢP TRIP LÀM KẾ HOẠCH', `${currentShift.manual.planTrips} Trip · ${currentShift.manual.planStores} CH · ${currentShift.manual.planQty}`);
+    };
+
+    window.toggleManualTripDone = async function(tripId) {
+      if (!currentShift.manual) return;
+      const tr = currentShift.manual.trips.find((t) => t.id === tripId);
+      if (!tr) return;
+
+      if (!tr.done) {
+        const shift = getActiveShiftName();
+        const stamp = getFullTimestampVN();
+        tr.done = true;
+        tr.doneShift = shift;
+        tr.doneAt = stamp;
+        tr.doneBy = currentStaffName;
+
+        currentShift.manual.entries.unshift({
+          id: `EN_${Date.now()}`,
+          shift,
+          timeStr: stamp,
+          tripCount: 1,
+          tripNames: tr.tripName,
+          storesDone: tr.stores,
+          qtyDone: tr.qty,
+          staff: currentStaffName,
+          note: `Hoàn tất ${tr.tripName}`,
+          linkedTripId: tr.id
+        });
+        renderAllViews();
+        showToast(`✅ Đã chốt xong ${tr.tripName} (${tr.stores} CH · ${tr.qty}) vào ${shift}!`, 'success');
+        await persistShiftState('XONG TRIP', `${tr.tripName} · ${tr.stores} CH · ${tr.qty} (${shift})`);
+      } else {
+        tr.done = false;
+        tr.doneShift = '';
+        tr.doneAt = '';
+        tr.doneBy = '';
+        currentShift.manual.entries = currentShift.manual.entries.filter((e) => e.linkedTripId !== tr.id);
+        renderAllViews();
+        showToast(`Đã mở lại ${tr.tripName}`, 'info');
+        await persistShiftState('MỞ LẠI TRIP', tr.tripName);
+      }
+    };
+
+    window.deleteManualTrip = async function(tripId) {
+      if (!currentShift.manual) return;
+      currentShift.manual.trips = currentShift.manual.trips.filter((t) => t.id !== tripId);
+      currentShift.manual.entries = currentShift.manual.entries.filter((e) => e.linkedTripId !== tripId);
+      renderAllViews();
+      showToast('Đã xóa Trip khỏi danh sách.', 'info');
+      await persistShiftState('XÓA TRIP', tripId);
+    };
+
+    window.resetManualDayData = async function() {
+      const btn = document.getElementById('btn-reset-manual-day');
+      if (!confirmResetManualStep) {
+        confirmResetManualStep = true;
+        if (btn) btn.textContent = '⚠️ Bấm lại để XÓA';
+        showToast('Bấm nút lần nữa trong 4 giây để sao lưu và tạo ngày mới!', 'warning');
+        setTimeout(() => {
+          confirmResetManualStep = false;
+          if (btn) btn.textContent = '🔄 Tạo ngày mới';
+        }, 4000);
+        return;
+      }
+      confirmResetManualStep = false;
+      if (btn) btn.textContent = '🔄 Tạo ngày mới';
+
+      if (currentShift.manual && (currentShift.manual.entries.length > 0 || currentShift.manual.planStores > 0)) {
+        createBackupSnapshot(`Sao lưu chốt ca ngày ${currentShift.manual.planDate}`);
+      }
+      currentShift.manual = createDefaultManualData();
+      renderAllViews();
+      showToast('Đã tạo ngày mới! Dữ liệu cũ đã tự động lưu trong mục Sao lưu.', 'success');
+      await persistShiftState('TẠO NGÀY MỚI', getTodayStrVN());
+    };
+
+    window.copyManualZaloReport = function() {
+      const { m, doneTrips, doneStores, doneQty, remTrips, remStores, remQty, storePct } = getManualTotals();
+      const activeShift = getActiveShiftName();
+
+      const shiftLine = (shName) => {
+        const arr = m.entries.filter((e) => e.shift === shName);
+        const st = arr.reduce((s, e) => s + (Number(e.storesDone) || 0), 0);
+        const qt = arr.reduce((s, e) => s + (Number(e.qtyDone) || 0), 0);
+        const tr = arr.reduce((s, e) => s + (Number(e.tripCount) || 0), 0);
+        return `   • ${shName} (${SHIFT_DEFINITIONS[shName].shortRange}): ${st} CH | ${qt.toLocaleString('vi-VN')} ${m.unitLabel} | ${tr} Trip`;
+      };
+
+      const pendingTrips = m.trips.filter((t) => !t.done);
+      const latestNotes = m.entries.filter((e) => e.note).slice(0, 5);
+
+      let txt = `📦 BÁO CÁO CHỐT CA & TỒN CÒN LẠI (GIFT / STORE USE)\n`;
+      txt += `📅 Ngày: ${m.planDate} | Cập nhật: ${getFullTimestampVN()}\n`;
+      txt += `🕒 Ca hiện tại: ${activeShift} (${SHIFT_DEFINITIONS[activeShift].range}) | NV: ${currentStaffName}\n`;
+      txt += `━━━━━━━━━━━━━━━━━━\n`;
+      txt += `📋 TỔNG KẾ HOẠCH: ${m.planStores} CH | ${m.planQty.toLocaleString('vi-VN')} ${m.unitLabel} | ${m.planTrips} Trip\n`;
+      txt += `✅ ĐÃ HOÀN TẤT: ${doneStores}/${m.planStores} CH (${storePct}%) | ${doneQty.toLocaleString('vi-VN')} ${m.unitLabel} | ${doneTrips} Trip\n`;
+      txt += `${shiftLine('Ca 1')}\n`;
+      txt += `${shiftLine('Ca 2')}\n`;
+      txt += `${shiftLine('Ca 3')}\n`;
+      txt += `━━━━━━━━━━━━━━━━━━\n`;
+      txt += `⏳ CÒN LẠI (TỒN CHƯA LÀM):\n`;
+      txt += `   • Cửa hàng còn lại: ${remStores} CH\n`;
+      txt += `   • Lượng hàng còn lại: ${remQty.toLocaleString('vi-VN')} ${m.unitLabel}\n`;
+      txt += `   • Số Trip còn lại: ${remTrips} Trip\n`;
+
+      if (pendingTrips.length > 0) {
+        txt += `\n🚚 CÁC TRIP CÒN TỒN:\n`;
+        pendingTrips.forEach((t) => {
+          txt += `   • ${t.tripName}: ${t.stores} CH (${t.qty} ${m.unitLabel})\n`;
+        });
+      }
+      if (latestNotes.length > 0) {
+        txt += `\n📝 GHI CHÚ / BÀN GIAO:\n`;
+        latestNotes.forEach((e) => {
+          txt += `   • [${e.shift}] ${e.tripNames ? `${e.tripNames}: ` : ''}${e.note}\n`;
+        });
+      }
+
+      if (copyTextFallback(txt)) showToast('Đã copy Báo cáo Zalo! Dán (Ctrl+V) vào nhóm ngay.', 'success');
+      else showToast('Không thể copy tự động!', 'error');
+    };
+
+    window.copyManualForGoogleSheets = function() {
+      const { m, doneTrips, doneStores, doneQty, remTrips, remStores, remQty } = getManualTotals();
+      const headers = ['Ngày', 'Ca làm', 'Ngày giờ ghi nhận', 'Trip xong', 'Cửa hàng xong', `Lượng hàng xong (${m.unitLabel})`, 'Chi tiết Trip', 'Nhân viên', 'Ghi chú'];
+      const clean = (v) => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+      const lines = [headers.join('\t')];
+      m.entries.forEach((e) => {
+        lines.push([m.planDate, e.shift, e.timeStr, e.tripCount, e.storesDone, e.qtyDone, e.tripNames, e.staff, e.note].map(clean).join('\t'));
+      });
+      lines.push([m.planDate, 'TỔNG ĐÃ LÀM', '', doneTrips, doneStores, doneQty, '', '', `Kế hoạch: ${m.planTrips} Trip / ${m.planStores} CH / ${m.planQty}`].map(clean).join('\t'));
+      lines.push([m.planDate, 'TỒN CÒN LẠI', '', remTrips, remStores, remQty, '', '', 'Bàn giao ca sau'].map(clean).join('\t'));
+
+      if (copyTextFallback(lines.join('\n'))) showToast('Đã copy bảng chốt ca! Mở Google Sheets và bấm Ctrl+V.', 'success');
+      else showToast('Không thể copy tự động!', 'error');
+    };
+
+    window.pushManualToGoogleSheets = async function() {
+      if (!savedGsheetWebAppUrl) {
+        openGoogleSheetModal();
+        showToast('Hãy dán link Web App Google Sheets trước nhé!', 'warning');
+        return;
+      }
+      const { m, doneTrips, doneStores, doneQty, remTrips, remStores, remQty } = getManualTotals();
+      const headers = ['Ngày', 'Ca làm', 'Ngày giờ', 'Trip xong', 'Cửa hàng xong', `Lượng hàng (${m.unitLabel})`, 'Chi tiết Trip', 'Nhân viên', 'Ghi chú'];
+      const rows = m.entries.map((e) => [m.planDate, e.shift, e.timeStr, e.tripCount, e.storesDone, e.qtyDone, e.tripNames, e.staff, e.note]);
+      rows.push([m.planDate, 'TỒN CÒN LẠI', getFullTimestampVN(), remTrips, remStores, remQty, '', currentStaffName, `Đã xong ${doneStores}/${m.planStores} CH (${doneQty}/${m.planQty} ${m.unitLabel})`]);
+
+      try {
+        await fetch(savedGsheetWebAppUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ sheetName: 'ChotCa_ThuCong', headers, rows })
+        });
+        showToast('Đã gửi dữ liệu Chốt Ca sang Google Sheets!', 'success');
+      } catch (err) {
+        showToast('Lỗi gửi sang Google Sheets!', 'error');
+      }
+    };
+
+    window.exportManualExcelReport = function() {
+      const { m, doneTrips, doneStores, doneQty, remTrips, remStores, remQty, storePct } = getManualTotals();
+      const summarySheet = [
+        { 'Chỉ tiêu': 'Ngày kế hoạch', 'Giá trị': m.planDate },
+        { 'Chỉ tiêu': 'Tổng Kế hoạch', 'Giá trị': `${m.planTrips} Trip | ${m.planStores} CH | ${m.planQty} ${m.unitLabel}` },
+        { 'Chỉ tiêu': 'Đã hoàn tất', 'Giá trị': `${doneTrips} Trip | ${doneStores} CH (${storePct}%) | ${doneQty} ${m.unitLabel}` },
+        { 'Chỉ tiêu': 'CÒN LẠI (TỒN)', 'Giá trị': `${remTrips} Trip | ${remStores} CH | ${remQty} ${m.unitLabel}` }
+      ];
+      const entriesSheet = m.entries.map((e, i) => ({
+        'STT': i + 1,
+        'Ngày': m.planDate,
+        'Ca làm': `${e.shift} (${SHIFT_DEFINITIONS[e.shift]?.shortRange || ''})`,
+        'Ngày giờ ghi nhận': e.timeStr,
+        'Trip xong': e.tripCount,
+        'Cửa hàng xong': e.storesDone,
+        'Lượng hàng xong': e.qtyDone,
+        'Chi tiết Trip': e.tripNames || '',
+        'Nhân viên': e.staff || '',
+        'Ghi chú': e.note || ''
+      }));
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summarySheet), 'TongHop_TonConLai');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(entriesSheet.length > 0 ? entriesSheet : [{ 'Thông báo': 'Chưa có lượt chốt ca' }]), 'ChiTiet_CacCa');
+      const safeDate = (m.planDate || getTodayStrVN()).replace(/\//g, '-');
+      XLSX.writeFile(wb, `ChotCa_GS25_${safeDate}.xlsx`);
+      showToast('Đã xuất file Excel Chốt Ca & Tồn Còn Lại!', 'success');
+    };
+
+    // ==================== TAB 1: QUÉT & ĐƠN LẺ (EXCEL) ====================
+    window.clearWorkSearch = function() {
+      const el = document.getElementById('work-search-input');
+      if (el) { el.value = ''; el.focus(); }
+      renderWorkCards();
+    };
+
+    window.setWorkStatusFilter = function(status) {
+      workStatusFilter = status;
+      document.querySelectorAll('.work-filter-btn').forEach((btn) => {
+        const f = btn.getAttribute('data-wfilter');
+        if (f === status) {
+          btn.className = 'work-filter-btn px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold';
+        } else {
+          btn.className = 'work-filter-btn px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-extrabold';
+        }
+      });
+      renderWorkCards();
+    };
+
+    window.setWorkTypeFilter = function(t) {
+      workTypeFilter = t;
+      renderWorkTypeFilterBar();
+      renderWorkCards();
+    };
+
+    function renderWorkTypeFilterBar() {
+      const bar = document.getElementById('work-type-filter-bar');
+      if (!bar) return;
+      const types = Array.from(new Set(currentShift.tasks.map((t) => t.typeOrder))).sort();
+      if (types.length <= 1) { bar.innerHTML = ''; return; }
+      const chips = ['ALL', ...types];
+      bar.innerHTML = chips.map((tp) => {
+        const active = workTypeFilter === tp;
+        const label = tp === 'ALL' ? 'Tất cả loại hàng' : tp;
+        return `<button type="button" onclick="setWorkTypeFilter('${escapeHtml(tp)}')" class="px-2.5 py-1 rounded-xl text-[11px] font-extrabold transition ${active ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${escapeHtml(label)}</button>`;
+      }).join('');
+    }
+
+    function getFilteredWorkTasks() {
+      const q = (document.getElementById('work-search-input')?.value || '').trim().toLowerCase();
+      return currentShift.tasks.filter((t) => {
+        if (workStatusFilter === 'pending' && (t.done || t.dropped)) return false;
+        if (workStatusFilter === 'done' && !t.done) return false;
+        if (workStatusFilter === 'dropped' && !t.dropped) return false;
+        if (workStatusFilter === 'd0' && !t.isD0) return false;
+        if (workTypeFilter !== 'ALL' && t.typeOrder !== workTypeFilter) return false;
+        if (q) {
+          const hay = `${t.storeId} ${t.storeName} ${t.typeOrder} ${t.trip} ${t.dos.map(d => d.doNo).join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    window.handleWorkSearchEnter = function(e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const list = getFilteredWorkTasks();
+      if (list.length === 1) {
+        openTaskDetailModal(list[0].taskKey);
+      } else if (list.length === 0) {
+        showToast('Không tìm thấy cửa hàng này trong danh sách Excel!', 'warning');
+      }
+    };
+
+    window.renderWorkCards = function() {
+      const grid = document.getElementById('work-cards-grid');
+      if (!grid) return;
+
+      if (currentShift.tasks.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center space-y-3">
+            <div class="text-4xl">📦</div>
+            <div class="text-base font-black text-slate-900">Chưa nạp danh sách đơn lẻ Excel</div>
+            <p class="text-xs text-slate-500 max-w-md mx-auto">Nếu bạn làm thủ công theo tổng Trip &amp; số Cửa hàng, hãy dùng tab <b>✍️ Chốt Ca Thủ Công</b>. Hoặc nạp file Excel GS25 để kiểm từng cửa hàng.</p>
+            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button type="button" onclick="switchMainTab('manual')" class="px-4 py-2.5 rounded-2xl bg-emerald-600 text-white text-xs font-black">✍️ Về Chốt Ca Thủ Công</button>
+              <button type="button" onclick="loadSampleExcelTasks()" class="px-4 py-2.5 rounded-2xl bg-slate-100 text-slate-800 text-xs font-extrabold">✨ Nạp dữ liệu mẫu</button>
+            </div>
+          </div>`;
+        return;
+      }
+
+      const list = getFilteredWorkTasks();
+      if (list.length === 0) {
+        grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-8 text-center text-xs font-bold text-slate-400">Không có mặt hàng nào khớp bộ lọc.</div>`;
+        return;
+      }
+
+      grid.innerHTML = list.map((t) => {
+        const borderCls = t.dropped ? 'border-rose-300 bg-rose-50/40' : (t.done ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white');
+        return `
+          <div class="rounded-3xl border-2 ${borderCls} p-4 flex flex-col justify-between gap-3 shadow-2xs">
+            <div class="space-y-1.5">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-sm font-black text-slate-900 flex items-center gap-1.5 flex-wrap">
+                    <span>${escapeHtml(t.storeId)}</span>
+                    <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white text-[10px] font-black">${escapeHtml(t.typeOrder)}</span>
+                    ${t.isD0 ? '<span class="px-1.5 py-0.5 rounded-lg bg-rose-600 text-white text-[10px] font-black">D+0</span>' : ''}
+                  </div>
+                  <div class="text-xs font-bold text-slate-600 mt-0.5">${escapeHtml(t.storeName)}</div>
+                </div>
+                <span class="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-800 text-xs font-black shrink-0">SL: ${t.totalQty}</span>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-slate-500">
+                <span>🚚 ${escapeHtml(t.trip)}</span>
+                <span>·</span>
+                <span>${t.dos.length} DO</span>
+                ${t.done && t.doneShift ? getShiftBadgeHtml(t.doneShift) : ''}
+              </div>
+
+              ${t.done ? `<div class="text-[11px] font-extrabold text-emerald-700 tabular-nums">✅ ${escapeHtml(t.doneBy)} · ${escapeHtml(t.doneAt)}</div>` : ''}
+              ${t.dropped ? `<div class="text-[11px] font-extrabold text-rose-700">⚠️ Rớt/Thiếu: ${escapeHtml(t.note || 'Chưa ghi lý do')}</div>` : ''}
+            </div>
+
+            <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+              <button type="button" onclick="quickToggleTaskDone('${escapeHtml(t.taskKey)}')" class="flex-1 py-2 px-3 rounded-xl text-xs font-black transition ${t.done ? 'bg-slate-200 text-slate-700 hover:bg-slate-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white'}">
+                ${t.done ? '↩️ Mở lại' : '✅ Xong ngay'}
+              </button>
+              <button type="button" onclick="openTaskDetailModal('${escapeHtml(t.taskKey)}')" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-extrabold transition">
+                📋 Chi tiết
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+    };
+
+    window.quickToggleTaskDone = async function(taskKey) {
+      const t = currentShift.tasks.find((x) => x.taskKey === taskKey);
+      if (!t) return;
+      if (!t.done) {
+        t.done = true;
+        t.dropped = false;
+        t.doneShift = getActiveShiftName();
+        t.doneBy = currentStaffName;
+        t.doneAt = getFullTimestampVN();
+        t.dos.forEach((d) => { d.checked = true; });
+        renderAllViews();
+        showToast(`✅ Đã xong ${t.storeId} (${t.typeOrder}) · ${t.doneShift}`, 'success');
+        await persistShiftState('HOÀN TẤT ĐƠN', `${t.storeId} · ${t.typeOrder} (${t.doneShift})`);
+      } else {
+        t.done = false;
+        t.doneShift = '';
+        t.doneAt = '';
+        t.doneBy = '';
+        t.dos.forEach((d) => { d.checked = false; });
+        renderAllViews();
+        showToast(`Đã mở lại ${t.storeId} (${t.typeOrder})`, 'info');
+        await persistShiftState('MỞ LẠI ĐƠN', `${t.storeId} · ${t.typeOrder}`);
+      }
+    };
+
+    window.openTaskDetailModal = function(taskKey) {
+      const t = currentShift.tasks.find((x) => x.taskKey === taskKey);
+      if (!t) return;
+      activeModalTaskKey = taskKey;
+      document.getElementById('mt-title').textContent = `${t.storeId} · ${t.typeOrder}`;
+      document.getElementById('mt-sub').textContent = `${t.storeName} · ${t.trip} · Tổng SL: ${t.totalQty}`;
+      document.getElementById('mt-note-input').value = t.note || '';
+      const doWrap = document.getElementById('mt-do-list');
+      doWrap.innerHTML = t.dos.map((d, i) => `
+        <label class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs cursor-pointer">
+          <span class="flex items-center gap-2 font-bold text-slate-800">
+            <input type="checkbox" data-do-idx="${i}" ${d.checked ? 'checked' : ''} class="w-4 h-4 accent-emerald-600 rounded" />
+            <span>${escapeHtml(d.doNo)}</span>
+          </span>
+          <span class="font-black text-slate-700">SL: ${d.qty}</span>
+        </label>
+      `).join('');
+
+      const m = document.getElementById('modal-task-detail');
+      if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+      updateLiveClockDisplay();
+    };
+
+    window.closeTaskDetailModal = function() {
+      const m = document.getElementById('modal-task-detail');
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+      activeModalTaskKey = null;
+    };
+
+    window.saveTaskFromModal = async function(statusMode) {
+      const t = currentShift.tasks.find((x) => x.taskKey === activeModalTaskKey);
+      if (!t) return;
+      document.querySelectorAll('#mt-do-list input[type="checkbox"]').forEach((cb) => {
+        const idx = parseInt(cb.getAttribute('data-do-idx'), 10);
+        if (t.dos[idx]) t.dos[idx].checked = cb.checked;
+      });
+      t.note = (document.getElementById('mt-note-input')?.value || '').trim();
+
+      if (statusMode === 'done') {
+        t.done = true; t.dropped = false;
+        t.doneShift = getActiveShiftName();
+        t.doneBy = currentStaffName;
+        t.doneAt = getFullTimestampVN();
+        t.dos.forEach((d) => { d.checked = true; });
+      } else if (statusMode === 'dropped') {
+        t.done = false; t.dropped = true;
+        t.doneShift = getActiveShiftName();
+        t.doneBy = currentStaffName;
+        t.doneAt = getFullTimestampVN();
+      } else {
+        t.done = false; t.dropped = false;
+        t.doneShift = ''; t.doneBy = ''; t.doneAt = '';
+      }
+
+      window.closeTaskDetailModal();
+      renderAllViews();
+      showToast(`Đã cập nhật ${t.storeId} (${t.typeOrder})`, 'success');
+      await persistShiftState('CẬP NHẬT ĐƠN', `${t.storeId} · ${statusMode}`);
+    };
+
+    // ==================== TAB 2: BÁO CÁO EXCEL ====================
+    function renderReportTab() {
+      const tasks = currentShift.tasks;
+      const doneArr = tasks.filter((t) => t.done);
+      const dropArr = tasks.filter((t) => t.dropped);
+      const pendArr = tasks.filter((t) => !t.done && !t.dropped);
+
+      const sumQty = (arr) => arr.reduce((s, x) => s + (Number(x.totalQty) || 0), 0);
+      const totQty = sumQty(tasks);
+      const doneQty = sumQty(doneArr);
+      const pendQty = sumQty(pendArr);
+      const pct = totQty > 0 ? Math.round((doneQty / totQty) * 100) : 0;
+
+      const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      setTxt('rep-total-tasks', tasks.length);
+      setTxt('rep-total-qty', `Tổng SL: ${totQty.toLocaleString('vi-VN')}`);
+      setTxt('rep-done-tasks', doneArr.length);
+      setTxt('rep-done-qty', `SL xong: ${doneQty.toLocaleString('vi-VN')} (${pct}%)`);
+      setTxt('rep-pending-tasks', pendArr.length);
+      setTxt('rep-pending-qty', `SL tồn: ${pendQty.toLocaleString('vi-VN')}`);
+      setTxt('rep-dropped-tasks', dropArr.length);
+
+      ['Ca 1', 'Ca 2', 'Ca 3'].forEach((sh, i) => {
+        const arr = doneArr.filter((t) => t.doneShift === sh);
+        setTxt(`rep-shift-c${i + 1}`, `${arr.length} mục · ${sumQty(arr).toLocaleString('vi-VN')} SL`);
+      });
+
+      const staffMap = new Map();
+      doneArr.forEach((t) => {
+        const n = t.doneBy || 'Chung';
+        if (!staffMap.has(n)) staffMap.set(n, { count: 0, qty: 0 });
+        const o = staffMap.get(n);
+        o.count += 1;
+        o.qty += Number(t.totalQty) || 0;
+      });
+      const staffEl = document.getElementById('rep-staff-list');
+      if (staffEl) {
+        const sorted = Array.from(staffMap.entries()).sort((a, b) => b[1].qty - a[1].qty);
+        staffEl.innerHTML = sorted.length === 0
+          ? `<div class="text-slate-400 text-center py-4">Chưa có dữ liệu hoàn tất.</div>`
+          : sorted.map(([name, st], idx) => `
+              <div class="flex items-center justify-between p-2.5 rounded-2xl bg-slate-50 border border-slate-200">
+                <span class="font-black text-slate-900">#${idx + 1} ${escapeHtml(name)}</span>
+                <span class="font-extrabold text-emerald-700">${st.count} mục · ${st.qty.toLocaleString('vi-VN')} SL</span>
+              </div>
+            `).join('');
+      }
+
+      const tbody = document.getElementById('rep-tasks-tbody');
+      if (tbody) {
+        tbody.innerHTML = tasks.length === 0
+          ? `<tr><td colspan="7" class="py-6 text-center text-slate-400">Chưa có dữ liệu Excel.</td></tr>`
+          : tasks.map((t) => `
+              <tr class="hover:bg-slate-50">
+                <td class="py-2 px-3 font-black text-slate-900">${escapeHtml(t.storeId)}</td>
+                <td class="py-2 px-3 font-bold">${escapeHtml(t.typeOrder)}</td>
+                <td class="py-2 px-3">${escapeHtml(t.trip)}</td>
+                <td class="py-2 px-3 text-center font-black">${t.totalQty}</td>
+                <td class="py-2 px-3 font-extrabold ${t.done ? 'text-emerald-700' : (t.dropped ? 'text-rose-600' : 'text-amber-600')}">
+                  ${t.done ? '✅ Xong' : (t.dropped ? '⚠️ Rớt' : '⏳ Tồn')}
+                </td>
+                <td class="py-2 px-3 tabular-nums text-[11px]">${t.doneShift ? `${t.doneShift} · ${t.doneAt}` : '-'}</td>
+                <td class="py-2 px-3 font-bold">${escapeHtml(t.doneBy || '-')}</td>
+              </tr>
+            `).join('');
+      }
+    }
+
+    window.copyExcelZaloReport = function() {
+      const tasks = currentShift.tasks;
+      if (tasks.length === 0) { showToast('Chưa có dữ liệu Excel!', 'warning'); return; }
+      const done = tasks.filter((t) => t.done);
+      const pend = tasks.filter((t) => !t.done && !t.dropped);
+      const drop = tasks.filter((t) => t.dropped);
+      const sumQ = (a) => a.reduce((s, x) => s + (Number(x.totalQty) || 0), 0);
+      let txt = `📦 BÁO CÁO TIẾN ĐỘ EXCEL GS25 (${currentShift.shiftDate})\n`;
+      txt += `🕒 Cập nhật: ${getFullTimestampVN()} (${getActiveShiftName()})\n`;
+      txt += `━━━━━━━━━━━━━━━━━━\n`;
+      txt += `✅ Đã xong: ${done.length}/${tasks.length} mục (${sumQ(done)}/${sumQ(tasks)} SL)\n`;
+      txt += `⏳ Còn tồn: ${pend.length} mục (${sumQ(pend)} SL)\n`;
+      if (drop.length > 0) txt += `⚠️ Rớt/Thiếu: ${drop.length} mục\n`;
+      if (copyTextFallback(txt)) showToast('Đã copy báo cáo Zalo (Excel)!', 'success');
+    };
+
+    window.copyExcelForGoogleSheets = function() {
+      if (currentShift.tasks.length === 0) { showToast('Chưa có dữ liệu Excel!', 'warning'); return; }
+      const headers = ['Ngày', 'Store ID', 'Tên CH', 'Loại', 'Trip', 'SL', 'Trạng thái', 'Ca', 'Ngày giờ', 'NV', 'Ghi chú'];
+      const lines = [headers.join('\t')];
+      currentShift.tasks.forEach((t) => {
+        lines.push([currentShift.shiftDate, t.storeId, t.storeName, t.typeOrder, t.trip, t.totalQty, t.done ? 'Xong' : (t.dropped ? 'Rớt' : 'Tồn'), t.doneShift, t.doneAt, t.doneBy, t.note].join('\t'));
+      });
+      if (copyTextFallback(lines.join('\n'))) showToast('Đã copy bảng Excel! Dán vào Google Sheets bằng Ctrl+V.', 'success');
+    };
+
+    window.pushExcelToGoogleSheets = async function() {
+      if (!savedGsheetWebAppUrl) { openGoogleSheetModal(); showToast('Chưa cấu hình link Google Sheets!', 'warning'); return; }
+      const headers = ['Ngày', 'Store ID', 'Tên CH', 'Loại', 'Trip', 'SL', 'Trạng thái', 'Ca', 'Ngày giờ', 'NV', 'Ghi chú'];
+      const rows = currentShift.tasks.map((t) => [currentShift.shiftDate, t.storeId, t.storeName, t.typeOrder, t.trip, t.totalQty, t.done ? 'Xong' : (t.dropped ? 'Rớt' : 'Tồn'), t.doneShift, t.doneAt, t.doneBy, t.note]);
+      try {
+        await fetch(savedGsheetWebAppUrl, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ sheetName: 'ChiTiet_GS25', headers, rows }) });
+        showToast('Đã đẩy báo cáo Excel sang Google Sheets!', 'success');
+      } catch (e) { showToast('Lỗi gửi Google Sheets!', 'error'); }
+    };
+
+    window.exportExcelTasksReport = function() {
+      if (currentShift.tasks.length === 0) { showToast('Chưa có dữ liệu Excel!', 'warning'); return; }
+      const data = currentShift.tasks.map((t, i) => ({
+        'STT': i + 1, 'Store ID': t.storeId, 'Tên CH': t.storeName, 'Loại': t.typeOrder, 'Trip': t.trip,
+        'Số lượng': t.totalQty, 'Trạng thái': t.done ? 'Hoàn tất' : (t.dropped ? 'Rớt' : 'Chưa xong'),
+        'Ca': t.doneShift, 'Ngày giờ': t.doneAt, 'Nhân viên': t.doneBy, 'Ghi chú': t.note
+      }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data), 'TienDo_GS25');
+      XLSX.writeFile(wb, `BaoCao_Excel_GS25_${getTodayInputIso()}.xlsx`);
+      showToast('Đã xuất file Excel báo cáo!', 'success');
+    };
+
+    // ==================== TAB 3: NẠP EXCEL WMS ====================
+    function setupExcelDropzone() {
+      ['excel-dropzone', 'man-step1-dropzone'].forEach((zoneId) => {
+        const dz = document.getElementById(zoneId);
+        if (!dz) return;
+        ['dragenter', 'dragover'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('drop-active'); }));
+        ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('drop-active'); }));
+        dz.addEventListener('drop', (e) => {
+          const f = e.dataTransfer?.files?.[0];
+          if (f) processExcelFile(f);
+        });
+      });
+    }
+
+    window.handleExcelFileChange = function(e) {
+      const f = e.target.files?.[0];
+      if (f) processExcelFile(f);
+      e.target.value = '';
+    };
+
+    function processExcelFile(file) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+          const sheetName = wb.SheetNames.find((n) => {
+            const testRows = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: '' });
+            return testRows && testRows.length > 1;
+          }) || wb.SheetNames[0];
+          const ws = wb.Sheets[sheetName];
+          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          if (!rows || rows.length < 2) { showToast('File Excel trống!', 'error'); return; }
+
+          let headerIdx = 0;
+          for (let i = 0; i < Math.min(15, rows.length); i++) {
+            const joined = rows[i].map((c) => String(c).toLowerCase()).join(' ');
+            if (joined.includes('store') || joined.includes('cửa hàng') || joined.includes('vn0') || joined.includes('trip') || joined.includes('qty') || joined.includes('số lượng')) {
+              headerIdx = i;
+              break;
+            }
+          }
+
+          const headers = rows[headerIdx].map((h) => String(h).trim().toLowerCase());
+          const findCol = (kws) => headers.findIndex((h) => kws.some((k) => h.includes(k)));
+
+          const colStore = findCol(['store id', 'store code', 'mã ch', 'store', 'cửa hàng', 'khách hàng']);
+          const colName = findCol(['store name', 'tên ch', 'tên cửa hàng', 'shop']);
+          const colType = findCol(['type', 'loại', 'order type', 'nhóm', 'category', 'gift', 'item group']);
+          const colTrip = findCol(['trip', 'route', 'chuyến', 'tuyến', 'batch', 'wave']);
+          const colDo = findCol(['do', 'order no', 'số đơn', 'phiếu']);
+          const colQty = findCol(['qty', 'quantity', 'số lượng', 'so luong', 'sl', 'thùng', 'kiện', 'pcs', 'ctn', 'ea']);
+
+          const map = new Map();
+          for (let i = headerIdx + 1; i < rows.length; i++) {
+            const r = rows[i];
+            if (!r || r.every((c) => String(c).trim() === '')) continue;
+            const storeId = String(r[colStore >= 0 ? colStore : 0] || '').trim().toUpperCase();
+            if (!storeId || storeId.includes('TOTAL') || storeId.includes('TỔNG')) continue;
+            const storeName = colName >= 0 ? String(r[colName] || storeId).trim() : storeId;
+            const typeOrder = colType >= 0 && String(r[colType]).trim() ? String(r[colType]).trim() : 'Gift';
+            const trip = colTrip >= 0 && String(r[colTrip]).trim() ? String(r[colTrip]).trim() : 'Trip 1';
+            const doNo = colDo >= 0 && String(r[colDo]).trim() ? String(r[colDo]).trim() : `${storeId}-DO${i}`;
+            const rawQtyVal = colQty >= 0 ? parseFloat(String(r[colQty]).replace(/,/g, '')) : 1;
+            const qty = !isNaN(rawQtyVal) && rawQtyVal > 0 ? rawQtyVal : 1;
+            const isD0 = JSON.stringify(r).toUpperCase().includes('D+0');
+
+            const key = `${storeId}__${typeOrder.toUpperCase()}`;
+            if (!map.has(key)) {
+              map.set(key, { taskKey: key, storeId, storeName, typeOrder, trip, isD0, totalQty: 0, dos: [], done: false, dropped: false, doneShift: '', doneBy: '', doneAt: '', note: '' });
+            }
+            const t = map.get(key);
+            t.totalQty += qty;
+            t.dos.push({ doNo, qty, checked: false });
+          }
+
+          parsedExcelTempTasks = Array.from(map.values());
+          if (parsedExcelTempTasks.length === 0) { showToast('Không đọc được dòng cửa hàng hợp lệ!', 'error'); return; }
+
+          lastUploadedExcelFileName = file.name;
+          const types = Array.from(new Set(parsedExcelTempTasks.map((t) => t.typeOrder)));
+          selectedImportTypes = new Set(types.filter((tp) => !tp.toLowerCase().includes('normal')));
+          if (selectedImportTypes.size === 0) selectedImportTypes = new Set(types);
+
+          document.getElementById('import-preview-title').textContent = `${file.name} (${parsedExcelTempTasks.length} mục)`;
+          document.getElementById('import-preview-box').classList.remove('hidden');
+          renderImportTypeCheckboxes();
+          openImportExcelModal(file.name);
+        } catch (err) {
+          showToast('Lỗi đọc file Excel!', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function openImportExcelModal(fileName) {
+      const m = document.getElementById('modal-import-excel');
+      const title = document.getElementById('modal-imp-title');
+      if (title) title.textContent = `📄 ${fileName}`;
+      renderImportTypeCheckboxes();
+      if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+    }
+
+    window.closeImportExcelModal = function() {
+      const m = document.getElementById('modal-import-excel');
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+    };
+
+    window.selectQuickModalImportTypes = function(mode) {
+      window.selectQuickImportTypes(mode);
+    };
+
+    function renderImportTypeCheckboxes() {
+      const types = Array.from(new Set(parsedExcelTempTasks.map((t) => t.typeOrder)));
+      const renderChipsHtml = () => types.map((tp) => {
+        const items = parsedExcelTempTasks.filter((x) => x.typeOrder === tp);
+        const qtySum = items.reduce((s, x) => s + (Number(x.totalQty) || 0), 0);
+        const checked = selectedImportTypes.has(tp);
+        return `
+          <button type="button" onclick="toggleImportTypeChip('${escapeHtml(tp)}')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${checked ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-slate-600 border-slate-300'}">
+            ${checked ? '☑' : '☐'} ${escapeHtml(tp)} (${items.length} mục · ${qtySum.toLocaleString('vi-VN')} SL)
+          </button>`;
+      }).join('');
+
+      const box = document.getElementById('import-types-checkboxes');
+      if (box) box.innerHTML = renderChipsHtml();
+      const modalWrap = document.getElementById('modal-imp-types-wrap');
+      if (modalWrap) modalWrap.innerHTML = renderChipsHtml();
+
+      const chosen = parsedExcelTempTasks.filter((t) => selectedImportTypes.has(t.typeOrder));
+      const tripCount = new Set(chosen.map((t) => t.trip)).size;
+      const storeCount = new Set(chosen.map((t) => t.storeId)).size;
+      const totalQty = chosen.reduce((s, t) => s + (Number(t.totalQty) || 0), 0);
+      const unitLabel = currentShift.manual?.unitLabel || 'thùng/kiện';
+
+      const sumEl = document.getElementById('import-selected-summary');
+      if (sumEl) sumEl.textContent = `Đã chọn: ${tripCount} Trip · ${storeCount} Cửa hàng · ${totalQty.toLocaleString('vi-VN')} ${unitLabel}`;
+      const modalSumEl = document.getElementById('modal-imp-calc-summary');
+      if (modalSumEl) modalSumEl.textContent = `${tripCount} Trip · ${storeCount} Cửa hàng · ${totalQty.toLocaleString('vi-VN')} ${unitLabel}`;
+    }
+
+    window.toggleImportTypeChip = function(tp) {
+      if (selectedImportTypes.has(tp)) selectedImportTypes.delete(tp);
+      else selectedImportTypes.add(tp);
+      renderImportTypeCheckboxes();
+    };
+
+    window.selectQuickImportTypes = function(mode) {
+      const types = Array.from(new Set(parsedExcelTempTasks.map((t) => t.typeOrder)));
+      if (mode === 'all') selectedImportTypes = new Set(types);
+      else selectedImportTypes = new Set(types.filter((tp) => !tp.toLowerCase().includes('normal')));
+      renderImportTypeCheckboxes();
+    };
+
+    window.confirmImportSelectedTasks = async function() {
+      const chosen = parsedExcelTempTasks.filter((t) => selectedImportTypes.has(t.typeOrder));
+      if (chosen.length === 0) { showToast('Hãy chọn ít nhất 1 loại đơn!', 'warning'); return; }
+
+      if (currentShift.tasks.length > 0) createBackupSnapshot(`Trước khi nạp file mới (${currentShift.shiftDate})`);
+      const dateIso = document.getElementById('import-shift-date')?.value || getTodayInputIso();
+      const [y, m, d] = dateIso.split('-');
+      currentShift.shiftDate = (y && m && d) ? `${d}/${m}/${y}` : getTodayStrVN();
+      currentShift.sourceFile = lastUploadedExcelFileName || document.getElementById('import-preview-title')?.textContent || 'File Excel';
+      currentShift.tasks = chosen;
+      selectedStep2TripIds.clear();
+
+      window.closeImportExcelModal();
+      const prevBox = document.getElementById('import-preview-box');
+      if (prevBox) prevBox.classList.add('hidden');
+      await window.syncManualPlanFromExcel();
+      window.switchMainTab('manual');
+      showToast(`Đã nạp Excel và tự động tính tổng số lượng!`, 'success');
+    };
+
+    window.loadSampleExcelTasks = async function() {
+      currentShift.shiftDate = getTodayStrVN();
+      currentShift.sourceFile = 'DuLieuMau_GS25.xlsx';
+      currentShift.tasks = [
+        { taskKey: 'VN0251__GIFT', storeId: 'VN0251', storeName: 'GS25 Hàm Nghi Q1', typeOrder: 'Gift', trip: 'Trip 23', isD0: true, totalQty: 12, dos: [{ doNo: 'DO-25101', qty: 12, checked: false }], done: false, dropped: false, doneShift: '', doneBy: '', doneAt: '', note: '' },
+        { taskKey: 'VN0251__TÚI RÁC', storeId: 'VN0251', storeName: 'GS25 Hàm Nghi Q1', typeOrder: 'Túi rác', trip: 'Trip 23', isD0: false, totalQty: 5, dos: [{ doNo: 'DO-25102', qty: 5, checked: false }], done: false, dropped: false, doneShift: '', doneBy: '', doneAt: '', note: '' },
+        { taskKey: 'VN0169__GIFT', storeId: 'VN0169', storeName: 'GS25 Lê Văn Sỹ', typeOrder: 'Gift', trip: 'Trip 24', isD0: false, totalQty: 18, dos: [{ doNo: 'DO-16901', qty: 18, checked: false }], done: false, dropped: false, doneShift: '', doneBy: '', doneAt: '', note: '' },
+        { taskKey: 'VN0312__GIFT', storeId: 'VN0312', storeName: 'GS25 Thảo Điền Q2', typeOrder: 'Gift', trip: 'Trip 25', isD0: true, totalQty: 20, dos: [{ doNo: 'DO-31201', qty: 20, checked: false }], done: false, dropped: false, doneShift: '', doneBy: '', doneAt: '', note: '' }
+      ];
+      await window.syncManualPlanFromExcel();
+      window.switchMainTab('manual');
+      showToast('Đã nạp dữ liệu mẫu & tự động đồng bộ sang Chốt Ca!', 'success');
+    };
+
+    // ==================== TAB 4: SAO LƯU & NHẬT KÝ ====================
+    function createBackupSnapshot(label) {
+      backupsList.unshift({
+        id: `BK_${Date.now()}`,
+        label: label || `Sao lưu lúc ${getFullTimestampVN()}`,
+        createdAt: getFullTimestampVN(),
+        createdBy: currentStaffName,
+        snapshot: JSON.parse(JSON.stringify(currentShift))
+      });
+      if (backupsList.length > 30) backupsList = backupsList.slice(0, 30);
+      saveLocalFallbackState();
+    }
+
+    window.manualBackupNow = function() {
+      createBackupSnapshot(`Sao lưu thủ công (${currentShift.manual?.planDate || currentShift.shiftDate})`);
+      renderBackupsAndLogs();
+      showToast('Đã tạo bản sao lưu thành công!', 'success');
+    };
+
+    window.restoreBackup = async function(id) {
+      const bk = backupsList.find((b) => b.id === id);
+      if (!bk || !bk.snapshot) return;
+      currentShift = normalizeShiftPayload(bk.snapshot);
+      renderAllViews();
+      showToast(`Đã khôi phục bản sao lưu: ${bk.label}`, 'success');
+      await persistShiftState('KHÔI PHỤC SAO LƯU', bk.label);
+    };
+
+    window.deleteSingleBackup = function(id) {
+      if (confirmDeleteSingleBackupId !== id) {
+        confirmDeleteSingleBackupId = id;
+        renderBackupsAndLogs();
+        showToast('Bấm lại lần nữa để xác nhận xóa bản sao lưu này!', 'warning');
+        setTimeout(() => { confirmDeleteSingleBackupId = null; renderBackupsAndLogs(); }, 4000);
+        return;
+      }
+      confirmDeleteSingleBackupId = null;
+      backupsList = backupsList.filter((b) => b.id !== id);
+      saveLocalFallbackState();
+      renderBackupsAndLogs();
+      showToast('Đã xóa bản sao lưu.', 'info');
+    };
+
+    window.deleteAllBackups = function() {
+      const btn = document.getElementById('btn-del-all-backups');
+      if (!confirmDeleteAllBackupsStep) {
+        confirmDeleteAllBackupsStep = true;
+        if (btn) btn.textContent = '⚠️ Bấm lại để XÓA HẾT';
+        showToast('Bấm lại trong 4 giây để xóa toàn bộ bản sao lưu!', 'warning');
+        setTimeout(() => { confirmDeleteAllBackupsStep = false; if (btn) btn.textContent = '🗑️ Xóa tất cả'; }, 4000);
+        return;
+      }
+      confirmDeleteAllBackupsStep = false;
+      if (btn) btn.textContent = '🗑️ Xóa tất cả';
+      backupsList = [];
+      saveLocalFallbackState();
+      renderBackupsAndLogs();
+      showToast('Đã xóa sạch danh sách sao lưu.', 'info');
+    };
+
+    window.exportBackupJson = function() {
+      const blob = new Blob([JSON.stringify({ currentShift, backupsList, logsList }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `WH_TOOL_Backup_${getTodayInputIso()}.json`;
+      a.click();
+      showToast('Đã tải file sao lưu JSON!', 'success');
+    };
+
+    window.importBackupJson = function(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (data.currentShift) currentShift = normalizeShiftPayload(data.currentShift);
+          if (Array.isArray(data.backupsList)) backupsList = data.backupsList;
+          renderAllViews();
+          await persistShiftState('NẠP FILE SAO LƯU JSON', f.name);
+          showToast('Đã khôi phục dữ liệu từ file JSON!', 'success');
+        } catch (err) { showToast('File JSON không hợp lệ!', 'error'); }
+      };
+      reader.readAsText(f);
+      e.target.value = '';
+    };
+
+    function renderBackupsAndLogs() {
+      const bWrap = document.getElementById('backups-list-container');
+      if (bWrap) {
+        bWrap.innerHTML = backupsList.length === 0
+          ? `<div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-400 font-bold">Chưa có bản sao lưu nào.</div>`
+          : backupsList.map((b) => `
+              <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <div class="font-black text-slate-900">${escapeHtml(b.label)}</div>
+                  <div class="text-[11px] text-slate-500">${escapeHtml(b.createdAt)} · bởi ${escapeHtml(b.createdBy)}</div>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="restoreBackup('${escapeHtml(b.id)}')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-black">Khôi phục</button>
+                  <button type="button" onclick="deleteSingleBackup('${escapeHtml(b.id)}')" class="px-3 py-1.5 rounded-xl font-black ${confirmDeleteSingleBackupId === b.id ? 'bg-rose-600 text-white' : 'bg-rose-50 text-rose-700'}">
+                    ${confirmDeleteSingleBackupId === b.id ? 'Xác nhận xóa' : 'Xóa'}
+                  </button>
+                </div>
+              </div>`).join('');
+      }
+
+      const lWrap = document.getElementById('logs-list-container');
+      if (lWrap) {
+        lWrap.innerHTML = logsList.length === 0
+          ? `<div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs text-slate-400 font-bold">Chưa có nhật ký thao tác.</div>`
+          : logsList.map((l) => `
+              <div class="px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div><span class="font-black text-slate-900">[${escapeHtml(l.action)}]</span> <span class="text-slate-600">${escapeHtml(l.detail)}</span></div>
+                <div class="text-slate-400 font-bold tabular-nums">${escapeHtml(l.staff)} · ${escapeHtml(l.time)}</div>
+              </div>`).join('');
+      }
+    }
+
+    // ==================== TAB 5: CÀI ĐẶT & GOOGLE SHEETS ====================
+    window.saveNewManagerPin = function() {
+      const val = (document.getElementById('set-pin-input')?.value || '').trim();
+      if (val.length < 3) { showToast('Mã PIN cần ít nhất 3 ký tự!', 'warning'); return; }
+      managerPinCode = val;
+      saveSettingsLocal();
+      document.getElementById('set-pin-input').value = '';
+      showToast('Đã đổi mã PIN Quản lý thành công!', 'success');
+    };
+
+    window.openGoogleSheetModal = function() {
+      const inp = document.getElementById('modal-gsheet-url');
+      if (inp) inp.value = savedGsheetWebAppUrl;
+      const m = document.getElementById('modal-gsheet');
+      if (m) { m.classList.remove('hidden'); m.classList.add('flex'); }
+    };
+
+    window.closeGoogleSheetModal = function() {
+      const m = document.getElementById('modal-gsheet');
+      if (m) { m.classList.add('hidden'); m.classList.remove('flex'); }
+    };
+
+    window.saveGsheetUrlFromModal = function() {
+      savedGsheetWebAppUrl = (document.getElementById('modal-gsheet-url')?.value || '').trim();
+      saveSettingsLocal();
+      const s = document.getElementById('set-gsheet-url');
+      if (s) s.value = savedGsheetWebAppUrl;
+      window.closeGoogleSheetModal();
+      showToast('Đã lưu link Google Sheets!', 'success');
+    };
+
+    window.saveGsheetUrlFromSettings = function() {
+      savedGsheetWebAppUrl = (document.getElementById('set-gsheet-url')?.value || '').trim();
+      saveSettingsLocal();
+      showToast('Đã lưu link Google Sheets!', 'success');
+    };
+
+    window.copyAppsScriptCode = function() {
+      const txt = document.getElementById('apps-script-template')?.textContent || '';
+      if (copyTextFallback(txt)) showToast('Đã copy mã Google Apps Script!', 'success');
+    };
+
+    window.saveCustomFirebaseConfig = function() {
+      const raw = (document.getElementById('set-firebase-config')?.value || '').trim();
+      try {
+        const cleaned = raw.replace(/const\s+\w+\s*=\s*/, '').replace(/;$/, '').replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
+        const cfg = JSON.parse(cleaned);
+        if (!cfg.apiKey || !cfg.projectId) throw new Error('Thiếu apiKey/projectId');
+        customFirebaseConfig = cfg;
+        saveSettingsLocal();
+        initCloudConnection();
+        showToast('Đang kết nối tới Firebase ' + cfg.projectId, 'success');
+      } catch (e) {
+        showToast('Định dạng firebaseConfig chưa đúng JSON!', 'error');
+      }
+    };
+
+    window.copyPdaSyncLink = function() {
+      if (!customFirebaseConfig) { showToast('Chưa có cấu hình Firebase để tạo link!', 'warning'); return; }
+      const encoded = btoa(encodeURIComponent(JSON.stringify(customFirebaseConfig)));
+      const url = `${window.location.origin}${window.location.pathname}#cfg=${encoded}`;
+      if (copyTextFallback(url)) showToast('Đã copy Link kết nối nhanh cho PDA!', 'success');
+    };
+
+    // ==================== KHỞI CHẠY ỨNG DỤNG ====================
+    function bootApp() {
+      loadSettingsLocal();
+      loadLocalFallbackState();
+      setupExcelDropzone();
+      updateManagerUiState();
+
+      const importDateEl = document.getElementById('import-shift-date');
+      if (importDateEl) importDateEl.value = getTodayInputIso();
+
+      const initShiftSel = document.getElementById('man-entry-shift');
+      if (initShiftSel) initShiftSel.value = getActiveShiftName();
+
+      updateLiveClockDisplay();
+      setInterval(updateLiveClockDisplay, 1000);
+      renderAllViews();
+      initCloudConnection();
+    }
+
+    if (document.readyState === 'loading') {
+      window.addEventListener('DOMContentLoaded', bootApp);
+    } else {
+      bootApp();
+    }
+  </script>
+</body>
+</html>
